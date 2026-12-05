@@ -1,7 +1,7 @@
 <?php
 require 'config.php';need('admin');
 $now=date('Y-m-d H:i:s');$msg='';
-$WAIT=30;                                       // seconds the system waits for the new card to be tapped
+$WAIT=10;                                       // seconds the system waits for the new card to be tapped
 if(isset($_GET['status'])){                       // used by the page to wait for the tap
   header('Content-Type: application/json');header('Cache-Control: no-store');
   $w=rows(q('SELECT user_id FROM pending_enroll WHERE id=1 AND expires_at>?','s',$now));

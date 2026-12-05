@@ -34,7 +34,7 @@ head('Admin','admin.php',ADMIN_TABS+['settings.php'=>'Settings'],$p);
 if($msg)echo '<div class="msg">'.e($msg).'</div>';
 
 if($p==='live'){?>
-<style>@keyframes fl{from{background:var(--pri);color:var(--prx)}to{background:var(--card)}}#last.flash{animation:fl 2s}</style>
+<style>@keyframes fl{0%{box-shadow:0 0 0 0 rgba(255,255,255,.75)}100%{box-shadow:0 0 0 22px rgba(255,255,255,0)}}#last.flash{animation:fl 1.4s}</style>
 <div class="card" id="last" style="display:none"><h2>Latest scan</h2><div id="lastTxt" style="font-size:20px;font-weight:600"></div></div>
 <div class="stats" id="stats"></div>
 <div class="card"><h2>Today <span class="mut" id="lt" style="font-size:13px"></span></h2><div class="wrap"><table id="tb"></table></div></div>
@@ -51,7 +51,7 @@ async function go(){
       .map(x=>'<div><b>'+x[1]+'</b>'+x[0]+'</div>').join('');
     document.getElementById('lt').textContent='Updated '+r.time+' (live, every 2 seconds)';
     document.getElementById('tb').innerHTML='<tr><th>Name</th><th>Clock in</th><th>Clock out</th><th>Worked</th><th>Status</th></tr>'+
-      (r.rows.length?r.rows.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+(x.clock_in||'-')+'</td><td>'+(x.clock_out||'-')+'</td><td>'+(x.worked||'-')+'</td><td><span class="p '+cls(x.st)+'">'+esc(x.st)+'</span></td></tr>').join(''):'<tr><td colspan="5" class="mut">No staff yet.</td></tr>');
+      (r.rows.length?r.rows.map(x=>'<tr><td><span class="name"><span class="av">'+esc((x.name||'?').charAt(0).toUpperCase())+'</span>'+esc(x.name)+'</span></td><td>'+(x.clock_in||'-')+'</td><td>'+(x.clock_out||'-')+'</td><td>'+(x.worked||'-')+'</td><td><span class="p '+cls(x.st)+'">'+esc(x.st)+'</span></td></tr>').join(''):'<tr><td colspan="5" class="mut">No staff yet.</td></tr>');
     if(r.last){
       const out=r.last.clock_out&&r.last.clock_out>=r.last.clock_in;
       const t=out?r.last.clock_out:r.last.clock_in;

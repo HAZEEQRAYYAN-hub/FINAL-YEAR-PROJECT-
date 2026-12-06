@@ -51,7 +51,7 @@ async function go(){
       .map(x=>'<div><b>'+x[1]+'</b>'+x[0]+'</div>').join('');
     document.getElementById('lt').textContent='Updated '+r.time+' (live, every 2 seconds)';
     document.getElementById('tb').innerHTML='<tr><th>Name</th><th>Clock in</th><th>Clock out</th><th>Worked</th><th>Status</th></tr>'+
-      (r.rows.length?r.rows.map(x=>'<tr><td><span class="name"><span class="av">'+esc((x.name||'?').charAt(0).toUpperCase())+'</span>'+esc(x.name)+'</span></td><td>'+(x.clock_in||'-')+'</td><td>'+(x.clock_out||'-')+'</td><td>'+(x.worked||'-')+'</td><td><span class="p '+cls(x.st)+'">'+esc(x.st)+'</span></td></tr>').join(''):'<tr><td colspan="5" class="mut">No staff yet.</td></tr>');
+      (r.rows.length?r.rows.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+(x.clock_in||'-')+'</td><td>'+(x.clock_out||'-')+'</td><td>'+(x.worked||'-')+'</td><td><span class="p '+cls(x.st)+'">'+esc(x.st)+'</span></td></tr>').join(''):'<tr><td colspan="5" class="mut">No staff yet.</td></tr>');
     if(r.last){
       const out=r.last.clock_out&&r.last.clock_out>=r.last.clock_in;
       const t=out?r.last.clock_out:r.last.clock_in;
@@ -101,11 +101,12 @@ if($p==='report'){
   $LT=[];foreach(rows(q('SELECT code,name,active FROM leave_types ORDER BY sort,code')) as $t)$LT[$t['code']]=$t;
   $cols=[];foreach($LT as $c=>$t){$used=false;foreach($L as $lu)if(($lu[$c]??0)>0)$used=true;if($t['active']||$used)$cols[]=$c;}
   ?>
+<style>main{max-width:none}.rep{table-layout:auto;width:100%}.rep th,.rep td{padding:8px 4px;font-size:12.5px;text-align:center;white-space:normal;line-height:1.25}.rep th:first-child,.rep td:first-child{text-align:left;padding-left:12px;white-space:nowrap}.rep td{white-space:nowrap}</style>
 <div class="card"><h2>Reports</h2><form class="row noprint" method="get"><input type="hidden" name="p" value="report">
 <div><label for="t">Period</label><select id="t" name="t"><?php foreach(['daily'=>'Daily','weekly'=>'Weekly (Mon to Sun)','monthly'=>'Monthly'] as $k=>$v)echo '<option value="'.$k.'"'.($k===$per?' selected':'').'>'.$v.'</option>';?></select></div>
 <div><label for="d">Date</label><input id="d" type="date" name="d" value="<?=e($ref)?>"></div>
 <div><button class="btn">Generate</button> <button class="btn" type="button" onclick="print()">Print</button></div></form>
-<div class="wrap"><table><tr><th>Name</th><th>Present</th><th>Late</th><th>Early leave</th><th>Hours</th><th>Avg/day</th><th>Overtime</th><th>Full days</th><th>Half days</th><th>Under half</th><th>No clock out</th><?php foreach($cols as $c)echo '<th title="'.e($LT[$c]['name']).'">'.e($c).'</th>';?><th>Pending leave</th><th>Absent</th></tr>
+<div class="wrap"><table class="rep"><tr><th>Name</th><th>Present</th><th>Late</th><th>Early leave</th><th>Hours</th><th>Avg/day</th><th>Overtime</th><th>Full days</th><th>Half days</th><th>Under half</th><th>No clock out</th><?php foreach($cols as $c)echo '<th title="'.e($LT[$c]['name']).'">'.e($c).'</th>';?><th>Pending leave</th><th>Absent</th></tr>
 <?php foreach($S as $s){$i=$s['id'];$s0=max($from,$s['start_date']?:$from);$s1=min($end,$s['end_date']?:$end);
  $ab=0;if($s0<=$s1)foreach(wdl($s0,$s1) as $dd){if(empty($AD[$i][$dd]))$ab+=max(0,1-($LD[$i][$dd]??0));}
  $lc='';foreach($cols as $c)$lc.='<td>'.round($L[$i][$c]??0,1).'</td>';

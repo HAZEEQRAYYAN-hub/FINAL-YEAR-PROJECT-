@@ -39,7 +39,7 @@ main{width:100%;max-width:1100px;margin:0 auto;padding:26px clamp(14px,3vw,36px)
 
 /* sidebar (pages with tabs) */
 .side{background:var(--hd);color:#c9d7db;padding:22px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
-.brand{display:flex;align-items:center;gap:10px;color:#fff;font-weight:700;font-size:16px;padding:0 10px 18px}
+.brand{color:#fff;font-weight:700;font-size:17px;padding:0 10px 18px}
 .mark{width:26px;height:26px;border-radius:8px;background:var(--pri);position:relative;flex:none}
 .mark::after{content:"";position:absolute;inset:7px;border:2px solid var(--prx);border-radius:50%;border-left-color:transparent}
 .side nav{display:flex;flex-direction:column;gap:2px;margin:0}
@@ -48,7 +48,9 @@ main{width:100%;max-width:1100px;margin:0 auto;padding:26px clamp(14px,3vw,36px)
 .side nav a.on{background:var(--pri);color:var(--prx);font-weight:600}
 .count{background:#fde7ec;color:#b0123c;border-radius:99px;font-size:12px;font-weight:700;padding:0 8px}
 .who{margin-top:auto;padding:12px;border-top:1px solid rgba(255,255,255,.12);font-size:13px;display:flex;flex-direction:column;gap:2px}
-.who b{color:#fff;font-size:14px}.who a{color:#c9d7db}.who a:hover{color:#fff}
+.who b{color:#fff;font-size:14px;margin-bottom:8px;text-align:center}
+.who a{display:inline-block;text-align:center;color:#fff;border:1.5px solid currentColor;border-radius:10px;padding:6px 16px;font-weight:500;text-decoration:none}
+.who a:hover{background:#fff;color:#12222b}
 
 /* top bar (login page only) */
 header{background:var(--hd);color:#fff;padding:14px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
@@ -107,7 +109,7 @@ $u=$_SESSION['u']??null;
 if($app){
   $badge=0;
   if($u&&$u['role']==='admin'){try{$badge=(int)rows(q("SELECT COUNT(*) c FROM leave_requests WHERE status='Pending'"))[0]['c'];}catch(Throwable $x){}}
-  echo '<aside class="side"><div class="brand"><span class="mark"></span>Attendance System</div><nav aria-label="Main">';
+  echo '<aside class="side"><div class="brand">Attendance System</div><nav aria-label="Main">';
   foreach($tabs as $k=>$l)echo '<a href="'.(strpos($k,'.php')!==false?$k:$base.'?p='.$k).'"'.($k===$cur?' class="on"':'').'>'.e($l).($k==='leaves'&&$badge>0?' <span class="count">'.$badge.'</span>':'').'</a>';
   echo '</nav>';
   if($u)echo '<div class="who"><b>'.e($u['name']).'</b><a href="index.php?out=1">Log out</a></div>';

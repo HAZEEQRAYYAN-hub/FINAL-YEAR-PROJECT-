@@ -28,8 +28,8 @@ function head($title,$base='',$tabs=[],$cur=''){global $refresh;
 $app=!empty($tabs);
 echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.e($title).'</title>'.$refresh.'<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"><style>';
 echo <<<'CSS'
-:root{--bg:#f2f5f4;--card:#fff;--tx:#16232b;--mut:#5d6d75;--pri:#0e7c72;--prx:#fff;--ln:#dde5e3;--ok:#17703a;--warn:#9a4a06;--bad:#b0123c;--hd:#12222b;--soft:#e3f2ef}
-@media(prefers-color-scheme:dark){:root{--bg:#0e181d;--card:#15242b;--tx:#e7eff1;--mut:#93a6ad;--pri:#3cc9b8;--prx:#06211e;--ln:#26373f;--ok:#6fdc97;--warn:#f6b866;--bad:#ff8fa8;--hd:#0a1317;--soft:#12353a}}
+:root{--bg:#0b0d16;--card:#121521;--tx:#eceef6;--mut:#8f94ab;--pri:#9b51d8;--prx:#fff;--ln:#222639;--ok:#5fd39a;--warn:#f5a04b;--bad:#ff7d8d;--hd:#0e101b;--soft:#1d1830;--on:#1d1830;--inp:#0d101a;--stx:#a9aec4;--acc:#c78cf4;color-scheme:dark}
+[data-theme="light"]{--bg:#f4ead6;--card:#fcf6e9;--tx:#2b2233;--mut:#7d7385;--pri:#8a3fc4;--prx:#fff;--ln:#e3d5b6;--ok:#1f7a4a;--warn:#b0600a;--bad:#c0304a;--hd:#efe3c9;--soft:#ecdfc3;--on:#e3d1f2;--inp:#fffaf0;--stx:#65596b;--acc:#7a2fb5;color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.5 "Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--tx)}
 a{color:inherit}
@@ -38,29 +38,31 @@ body.app{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
 main{width:100%;max-width:1100px;margin:0 auto;padding:26px clamp(14px,3vw,36px) 48px;min-width:0}
 
 /* sidebar (pages with tabs) */
-.side{background:var(--hd);color:#c9d7db;padding:22px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
-.brand{color:#fff;font-weight:700;font-size:17px;padding:0 10px 18px}
-.mark{width:26px;height:26px;border-radius:8px;background:var(--pri);position:relative;flex:none}
-.mark::after{content:"";position:absolute;inset:7px;border:2px solid var(--prx);border-radius:50%;border-left-color:transparent}
+.side{background:var(--hd);color:var(--stx);border-right:1px solid var(--ln);padding:22px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
+.brand{color:var(--acc);font-weight:700;font-size:17px;padding:0 10px 18px;white-space:nowrap}
 .side nav{display:flex;flex-direction:column;gap:2px;margin:0}
-.side nav a{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:10px;font-weight:500;color:#c9d7db;text-decoration:none;border:0}
-.side nav a:hover{background:rgba(255,255,255,.08);color:#fff}
-.side nav a.on{background:var(--pri);color:var(--prx);font-weight:600}
-.count{background:#fde7ec;color:#b0123c;border-radius:99px;font-size:12px;font-weight:700;padding:0 8px}
-.who{margin-top:auto;padding:12px;border-top:1px solid rgba(255,255,255,.12);font-size:13px;display:flex;flex-direction:column;gap:2px}
-.who b{color:#fff;font-size:14px;margin-bottom:8px;text-align:center}
-.who a{display:inline-block;text-align:center;color:#fff;border:1.5px solid currentColor;border-radius:10px;padding:6px 16px;font-weight:500;text-decoration:none}
-.who a:hover{background:#fff;color:#12222b}
+.side nav a{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:8px;border-left:3px solid transparent;font-weight:500;color:var(--stx);text-decoration:none}
+.side nav a:hover{background:var(--soft);color:var(--tx)}
+.side nav a.on{background:var(--on);color:var(--acc);border-left-color:var(--pri);font-weight:600}
+.count{background:var(--pri);color:#fff;border-radius:99px;font-size:12px;font-weight:700;padding:0 8px}
+.who{padding:12px;border-top:1px solid var(--ln);font-size:13px;display:flex;flex-direction:column;gap:2px}
+.who b{color:var(--tx);font-size:14px;margin-bottom:8px;text-align:center}
+.who a{display:inline-block;text-align:center;color:var(--bad);border:1.5px solid currentColor;border-radius:10px;padding:6px 16px;font-weight:500;text-decoration:none}
+.who a:hover{background:var(--bad);color:#fff}
+.tgl{background:transparent;color:var(--stx);border:1.5px solid var(--ln);border-radius:10px;padding:6px 16px;font:inherit;font-weight:500;cursor:pointer}
+.side>.tgl{margin-top:auto;margin-bottom:14px}
+.tgl:hover{background:var(--soft);color:var(--tx)}
+header .tgl{margin:0}
 
 /* top bar (login page only) */
-header{background:var(--hd);color:#fff;padding:14px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{background:var(--hd);color:var(--tx);border-bottom:1px solid var(--ln);padding:14px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 header b{font-size:17px;flex:1}
 
 /* cards, forms, buttons */
 .card{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:18px 20px;margin-bottom:16px}
 h2{margin:0 0 14px;font-size:16px;font-weight:700}
 label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px;font-weight:500}
-input,select,textarea{width:100%;padding:9px 12px;border:1px solid var(--ln);border-radius:10px;background:var(--card);color:var(--tx);font:inherit}
+input,select,textarea{width:100%;padding:9px 12px;border:1px solid var(--ln);border-radius:10px;background:var(--inp);color:var(--tx);font:inherit}
 .btn{background:var(--pri);color:var(--prx);border:0;padding:9px 18px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;margin-top:12px}
 .btn:hover{filter:brightness(1.08)}
 .btn.s{padding:4px 12px;margin:0 4px 0 0;font-size:13px}
@@ -94,17 +96,17 @@ tbody tr:hover td,table tr:not(:first-child):hover td{background:var(--soft)}
 #last h2{font-size:13px;font-weight:500;opacity:.85;margin:0 0 2px}
 #last h2::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--prx);margin-right:8px;animation:pg 2s infinite}
 #lastTxt{font-size:24px!important;line-height:1.25}
-@keyframes pg{0%{box-shadow:0 0 0 0 rgba(255,255,255,.7)}70%,100%{box-shadow:0 0 0 10px rgba(255,255,255,0)}}
+@keyframes pg{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--prx) 60%,transparent)}70%,100%{box-shadow:0 0 0 10px color-mix(in srgb,var(--prx) 0%,transparent)}}
 @media(prefers-reduced-motion:reduce){#last h2::before{animation:none}}
 
 @media(max-width:820px){
  body.app{display:block}
  .side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:12px}
- .brand{padding:0 8px 0 0}.side nav{flex-direction:row;flex-wrap:wrap}.who{margin:0 0 0 auto;border:0;padding:0;flex-direction:row;gap:12px;align-items:center}
+ .brand{padding:0 8px 0 0}.side nav{flex-direction:row;flex-wrap:wrap}.who{margin:0;border:0;padding:0;flex-direction:row;gap:12px;align-items:center}.side>.tgl{margin:0 0 0 auto}
 }
-@media print{.side,header,.noprint{display:none}body.app{display:block}body{background:#fff;color:#000}}
+@media print{.side,header,.noprint{display:none}body.app{display:block}body{background:#fff;color:#000}.card{background:#fff;color:#000;border-color:#999}th{background:#eee;color:#000}.mut,.ok,.warn,.bad{color:#000}}
 CSS;
-echo '</style></head><body class="'.($app?'app':'').'">';
+echo '</style><script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script></head><body class="'.($app?'app':'').'">';
 $u=$_SESSION['u']??null;
 if($app){
   $badge=0;
@@ -112,12 +114,22 @@ if($app){
   echo '<aside class="side"><div class="brand">Attendance System</div><nav aria-label="Main">';
   foreach($tabs as $k=>$l)echo '<a href="'.(strpos($k,'.php')!==false?$k:$base.'?p='.$k).'"'.($k===$cur?' class="on"':'').'>'.e($l).($k==='leaves'&&$badge>0?' <span class="count">'.$badge.'</span>':'').'</a>';
   echo '</nav>';
-  if($u)echo '<div class="who"><b>'.e($u['name']).'</b><a href="index.php?out=1">Log out</a></div>';
+  if($u)echo '<button type="button" class="tgl" id="tgl"></button><div class="who"><b>'.e($u['name']).'</b><a href="index.php?out=1">Log out</a></div>';
   echo '</aside><main>';
 }else{
-  echo '<header><b>Attendance System</b>';
+  echo '<header><b>Attendance System</b><button type="button" class="tgl" id="tgl"></button>';
   if($u)echo '<span>'.e($u['name']).'</span><a href="index.php?out=1">Log out</a>';
   echo '</header><main>';
 }
+echo <<<'JS'
+<script>
+(function(){var b=document.getElementById('tgl');if(!b)return;
+function cur(){return document.documentElement.getAttribute('data-theme')==='light'?'light':'dark'}
+function lab(){b.textContent=cur()==='light'?'Dark mode':'Light mode'}
+lab();
+b.onclick=function(){var n=cur()==='light'?'dark':'light';document.documentElement.setAttribute('data-theme',n);try{localStorage.setItem('theme',n)}catch(e){}lab()};
+})();
+</script>
+JS;
 }
 function foot(){echo '</main></body></html>';}

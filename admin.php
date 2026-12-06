@@ -34,7 +34,7 @@ head('Admin','admin.php',ADMIN_TABS+['settings.php'=>'Settings'],$p);
 if($msg)echo '<div class="msg">'.e($msg).'</div>';
 
 if($p==='live'){?>
-<style>@keyframes fl{0%{box-shadow:0 0 0 0 rgba(255,255,255,.75)}100%{box-shadow:0 0 0 22px rgba(255,255,255,0)}}#last.flash{animation:fl 1.4s}</style>
+<style>@keyframes fl{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--pri) 70%,transparent)}100%{box-shadow:0 0 0 22px color-mix(in srgb,var(--pri) 0%,transparent)}}#last.flash{animation:fl 1.4s}</style>
 <div class="card" id="last" style="display:none"><h2>Latest scan</h2><div id="lastTxt" style="font-size:20px;font-weight:600"></div></div>
 <div class="stats" id="stats"></div>
 <div class="card"><h2>Today <span class="mut" id="lt" style="font-size:13px"></span></h2><div class="wrap"><table id="tb"></table></div></div>
@@ -101,11 +101,11 @@ if($p==='report'){
   $LT=[];foreach(rows(q('SELECT code,name,active FROM leave_types ORDER BY sort,code')) as $t)$LT[$t['code']]=$t;
   $cols=[];foreach($LT as $c=>$t){$used=false;foreach($L as $lu)if(($lu[$c]??0)>0)$used=true;if($t['active']||$used)$cols[]=$c;}
   ?>
-<style>main{max-width:none}.rep{table-layout:auto;width:100%}.rep th,.rep td{padding:8px 4px;font-size:12.5px;text-align:center;white-space:normal;line-height:1.25}.rep th:first-child,.rep td:first-child{text-align:left;padding-left:12px;white-space:nowrap}.rep td{white-space:nowrap}</style>
-<div class="card"><h2>Reports</h2><form class="row noprint" method="get"><input type="hidden" name="p" value="report">
-<div><label for="t">Period</label><select id="t" name="t"><?php foreach(['daily'=>'Daily','weekly'=>'Weekly (Mon to Sun)','monthly'=>'Monthly'] as $k=>$v)echo '<option value="'.$k.'"'.($k===$per?' selected':'').'>'.$v.'</option>';?></select></div>
-<div><label for="d">Date</label><input id="d" type="date" name="d" value="<?=e($ref)?>"></div>
-<div><button class="btn">Generate</button> <button class="btn" type="button" onclick="print()">Print</button></div></form>
+<style>main{max-width:none}.rep-f{margin-bottom:26px}.rep-f .btn{margin-top:0}.rep{table-layout:auto;width:100%}.rep th,.rep td{padding:8px 4px;font-size:12.5px;text-align:center;white-space:normal;line-height:1.25}.rep th:first-child,.rep td:first-child{text-align:left;padding-left:12px;white-space:nowrap}.rep td{white-space:nowrap}</style>
+<div class="card"><h2>Reports</h2><form class="row noprint rep-f" method="get" action="admin.php"><input type="hidden" name="p" value="report">
+<div><label for="t">Period</label><select id="t" name="t" onchange="this.form.submit()"><?php foreach(['daily'=>'Daily','weekly'=>'Weekly (Mon to Sun)','monthly'=>'Monthly'] as $k=>$v)echo '<option value="'.$k.'"'.($k===$per?' selected':'').'>'.$v.'</option>';?></select></div>
+<div><label for="d">Date</label><input id="d" type="date" name="d" value="<?=e($ref)?>" onchange="this.form.submit()"></div>
+<div><button class="btn" type="submit">Generate</button> <button class="btn" type="button" onclick="window.print()">Print</button></div></form>
 <div class="wrap"><table class="rep"><tr><th>Name</th><th>Present</th><th>Late</th><th>Early leave</th><th>Hours</th><th>Avg/day</th><th>Overtime</th><th>Full days</th><th>Half days</th><th>Under half</th><th>No clock out</th><?php foreach($cols as $c)echo '<th title="'.e($LT[$c]['name']).'">'.e($c).'</th>';?><th>Pending leave</th><th>Absent</th></tr>
 <?php foreach($S as $s){$i=$s['id'];$s0=max($from,$s['start_date']?:$from);$s1=min($end,$s['end_date']?:$end);
  $ab=0;if($s0<=$s1)foreach(wdl($s0,$s1) as $dd){if(empty($AD[$i][$dd]))$ab+=max(0,1-($LD[$i][$dd]??0));}

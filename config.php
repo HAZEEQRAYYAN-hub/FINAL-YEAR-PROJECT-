@@ -9,10 +9,10 @@ date_default_timezone_set('Asia/Kuala_Lumpur');
 const ADMIN_TABS=['live'=>'Live Today','report'=>'Reports','leaves'=>'Leave Requests','manage_staff.php'=>'Manage Staff','manage_rfid.php'=>'Manage RFID'];
 
 // ===== ROLES =====
-const ROLE_LABELS=['super_admin'=>'Super Admin','admin'=>'Admin','manager'=>'Manager','hr'=>'HR','staff'=>'Staff'];
-const ROLE_OPTS=['super_admin'=>'Super Admin','admin'=>'Admin','manager'=>'Manager','hr'=>'HR','staff'=>'Staff'];   // choices in the Role drop-down
-const ADMIN_ROLES=['super_admin','admin','manager','hr'];   // roles allowed into the admin pages
-const HIGH_ROLES=['manager','hr'];                         // high department: attendance is recorded for them too
+const ROLE_LABELS=['super_admin'=>'Super Admin','admin'=>'Admin','ceo'=>'CEO','manager'=>'Department Manager','hr'=>'HR Manager','staff'=>'Staff'];
+const ROLE_OPTS=['super_admin'=>'Super Admin','admin'=>'Admin','ceo'=>'CEO','manager'=>'Department Manager','hr'=>'HR Manager','staff'=>'Staff'];   // choices in the Role drop-down
+const ADMIN_ROLES=['super_admin','admin','ceo','manager','hr'];   // roles allowed into the admin pages
+const HIGH_ROLES=['ceo','manager','hr'];                         // management: attendance is recorded for them too
 const FULL_ROLES=['super_admin','admin'];                    // roles with full rights (add/delete users, change roles, Settings)
 // ====================
 mysqli_report(MYSQLI_REPORT_ERROR|MYSQLI_REPORT_STRICT);

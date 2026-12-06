@@ -47,7 +47,7 @@ if($p==='live'){?>
 <style>@keyframes fl{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--pri) 70%,transparent)}100%{box-shadow:0 0 0 22px color-mix(in srgb,var(--pri) 0%,transparent)}}#last.flash{animation:fl 1.4s}#tb1,#tb2{table-layout:fixed;width:100%}#tb1 th:first-child,#tb2 th:first-child{width:28%}#tb1 th:not(:first-child),#tb2 th:not(:first-child){width:18%}#tb1 td,#tb2 td{overflow:hidden;text-overflow:ellipsis}</style>
 <div class="card" id="last" style="display:none"><h2>Latest scan</h2><div id="lastTxt" style="font-size:20px;font-weight:600"></div></div>
 <div class="stats" id="stats"></div>
-<div class="card"><h2>High Department (Manager, HR) <span class="mut" id="lt" style="font-size:13px"></span></h2><div class="wrap"><table id="tb1"></table></div></div>
+<div class="card"><h2>Management <span class="mut" id="lt" style="font-size:13px;margin-left:16px;font-weight:500"></span></h2><p class="mut" style="margin:-8px 0 12px;font-size:13px">CEO, HR Manager, Department Manager</p><div class="wrap"><table id="tb1"></table></div></div>
 <div class="card"><h2>Staff</h2><div class="wrap"><table id="tb2"></table></div></div>
 <script>
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -61,11 +61,11 @@ async function go(){
     document.getElementById('stats').innerHTML=[['Total',r.rows.length],['In Office',r.in],['Late',r.late],['Pending Leave',r.pending]]
       .map(x=>'<div><b>'+x[1]+'</b>'+x[0]+'</div>').join('');
     document.getElementById('lt').textContent='Updated '+r.time+' (live, every 2 seconds)';
-    const RL={manager:'Manager',hr:'HR'};
+    const RL={ceo:'CEO',manager:'Department Manager',hr:'HR Manager'};
     const head='<tr><th>Name</th><th>Clock in</th><th>Clock out</th><th>Worked</th><th>Status</th></tr>';
     const row=x=>'<tr><td>'+esc(x.name)+(RL[x.role]?' <span class="mut">('+RL[x.role]+')</span>':'')+'</td><td>'+(x.clock_in||'-')+'</td><td>'+(x.clock_out||'-')+'</td><td>'+(x.worked||'-')+'</td><td><span class="p '+cls(x.st)+'">'+esc(x.st)+'</span></td></tr>';
     const fill=(id,list,none)=>{document.getElementById(id).innerHTML=head+(list.length?list.map(row).join(''):'<tr><td colspan="5" class="mut">'+none+'</td></tr>')};
-    fill('tb1',r.rows.filter(x=>x.role!=='staff'),'No manager or HR yet.');
+    fill('tb1',r.rows.filter(x=>x.role!=='staff'),'No management yet.');
     fill('tb2',r.rows.filter(x=>x.role==='staff'),'No staff yet.');
     if(r.last){
       const out=r.last.clock_out&&r.last.clock_out>=r.last.clock_in;
@@ -121,15 +121,15 @@ if($p==='report'){
 <div class="card"><h2>Reports</h2><form class="row noprint rep-f" method="get" action="admin.php"><input type="hidden" name="p" value="report">
 <div><label for="t">Period</label><select id="t" name="t" onchange="this.form.submit()"><?php foreach(['daily'=>'Daily','weekly'=>'Weekly (Mon to Sun)','monthly'=>'Monthly'] as $k=>$v)echo '<option value="'.$k.'"'.($k===$per?' selected':'').'>'.$v.'</option>';?></select></div>
 <div><label for="d">Date</label><input id="d" type="date" name="d" value="<?=e($ref)?>" onchange="this.form.submit()"></div>
-<div><label for="g">Show</label><select id="g" name="g" onchange="this.form.submit()"><?php foreach(['staff'=>'Staff only','high'=>'High Department only','both'=>'Both (Staff and High Department)'] as $k=>$v)echo '<option value="'.$k.'"'.($k===$grp?' selected':'').'>'.$v.'</option>';?></select></div>
+<div><label for="g">Show</label><select id="g" name="g" onchange="this.form.submit()"><?php foreach(['staff'=>'Staff only','high'=>'Management only','both'=>'Both (Staff and Management)'] as $k=>$v)echo '<option value="'.$k.'"'.($k===$grp?' selected':'').'>'.$v.'</option>';?></select></div>
 <div class="bt"><button class="btn" type="submit">Generate</button><button class="btn" type="button" onclick="window.print()">Print</button></div></form></div>
-<?php foreach([['High Department (Manager, HR)',false],['Staff',true]] as [$gt,$isS]){if(($grp==='high'&&$isS)||($grp==='staff'&&!$isS))continue;$G=array_filter($S,fn($x)=>($x['role']==='staff')===$isS);?>
-<div class="card repg"><h2><?=e($gt)?></h2><div class="wrap"><table class="rep"><tr><th>Name</th><th>Present</th><th>Late</th><th>Early leave</th><th>Hours</th><th>Avg/day</th><th>Overtime</th><th>Full days</th><th>Half days</th><th>Under half</th><th>No clock out</th><?php foreach($cols as $c)echo '<th title="'.e($LT[$c]['name']).'">'.e($c).'</th>';?><th>Pending leave</th><th>Absent</th></tr>
+<?php foreach([['Management',false],['Staff',true]] as [$gt,$isS]){if(($grp==='high'&&$isS)||($grp==='staff'&&!$isS))continue;$G=array_filter($S,fn($x)=>($x['role']==='staff')===$isS);?>
+<div class="card repg"><h2><?=e($gt)?></h2><?php if(!$isS)echo '<p class="mut" style="margin:-8px 0 12px;font-size:13px">CEO, HR Manager, Department Manager</p>';?><div class="wrap"><table class="rep"><tr><th>Name</th><th>Present</th><th>Late</th><th>Early leave</th><th>Hours</th><th>Avg/day</th><th>Overtime</th><th>Full days</th><th>Half days</th><th>Under half</th><th>No clock out</th><?php foreach($cols as $c)echo '<th title="'.e($LT[$c]['name']).'">'.e($c).'</th>';?><th>Pending leave</th><th>Absent</th></tr>
 <?php foreach($G as $s){$i=$s['id'];$s0=max($from,$s['start_date']?:$from);$s1=min($end,$s['end_date']?:$end);
  $ab=0;if($s0<=$s1)foreach(wdl($s0,$s1) as $dd){if(empty($AD[$i][$dd]))$ab+=max(0,1-($LD[$i][$dd]??0));}
  $lc='';foreach($cols as $c)$lc.='<td>'.round($L[$i][$c]??0,1).'</td>';
  echo '<tr><td>'.e($s['name']).'</td><td>'.$s['present'].'</td><td>'.$s['late'].'</td><td>'.$s['early'].'</td><td>'.round($s['hrs'],2).'</td><td>'.($s['present']?round($s['hrs']/$s['present'],2):0).'</td><td>'.round($s['ot'],2).'</td><td>'.$s['fulld'].'</td><td>'.$s['halfd'].'</td><td>'.$s['shortd'].'</td><td>'.$s['noout'].'</td>'.$lc.'<td>'.round($P[$i]??0,1).'</td><td>'.round($ab,1).'</td></tr>';}
-if(!$G)echo '<tr><td colspan="'.(13+count($cols)).'" class="mut">'.($isS?'No staff yet.':'No manager or HR yet.').'</td></tr>';?></table></div></div>
+if(!$G)echo '<tr><td colspan="'.(13+count($cols)).'" class="mut">'.($isS?'No staff yet.':'No management yet.').'</td></tr>';?></table></div></div>
 <?php }}
 
 if($p==='leaves'){

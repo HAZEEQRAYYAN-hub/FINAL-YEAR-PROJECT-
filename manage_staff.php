@@ -7,7 +7,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
   try{
     if($a==='save'){
       $un=trim($_POST['u']??'');$nm=trim($_POST['n']??'');$pw=$_POST['pw']??'';
-      $role=in_array($_POST['r']??'',array_keys(ROLE_LABELS),true)?$_POST['r']:'staff';if(!is_full())$role='staff';   // only Admin / Super Admin can give a panel role
+      $hi=($_POST['ty']??'')==='Management';$rIn=$_POST['r']??'';$role=($hi&&$rIn!=='staff'&&in_array($rIn,array_keys(ROLE_LABELS),true))?$rIn:($hi?'manager':'staff');if(!is_full())$role='staff';   // only Admin / Super Admin can give a panel role
       $ty=($_POST['ty']??'')==='Intern'?'Intern':'Staff';
       $sd=$dt($_POST['sd']??'');$ed=$dt($_POST['ed']??'');$card=trim($_POST['c']??'');
       if($nm==='')$msg='Enter the name';
@@ -43,7 +43,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
 if(!empty($_SESSION['flash'])){$msg=$_SESSION['flash'];unset($_SESSION['flash']);}
 $E=isset($_GET['edit'])?(rows(q('SELECT * FROM users WHERE id=?','i',(int)$_GET['edit']))[0]??null):null;
 $U=rows(q('SELECT * FROM users ORDER BY role,name'));
-$rank=['super_admin'=>1,'admin'=>2,'manager'=>3,'hr'=>4,'staff'=>5];   // highest role first, then by name
+$rank=['super_admin'=>1,'admin'=>2,'ceo'=>3,'manager'=>4,'hr'=>5,'staff'=>6];   // highest role first, then by name
 usort($U,fn($a,$b)=>[$rank[$a['role']]??9,strtolower($a['name'])]<=>[$rank[$b['role']]??9,strtolower($b['name'])]);
 function st($u,$t){if(!$u['active'])return ['Inactive','bad'];if($u['start_date']&&$u['start_date']>$t)return ['Not started','warn'];if($u['end_date']&&$u['end_date']<$t)return ['Ended','mut'];return ['Active','ok'];}
 head('Manage staff','admin.php',admin_tabs(),'manage_staff.php');
@@ -55,17 +55,23 @@ if($msg)echo '<div class="msg">'.e($msg).'</div>';?>
 <div><label for="pw"><?=$E?'New password (empty = keep)':'Password'?></label><input id="pw" name="pw" type="password" <?=$E?'':'required'?>></div>
 <div><label for="c">Card ID</label><input id="c" name="c" value="<?=e($E['card_id']??'')?>"></div></div>
 <div class="row">
-<div><label for="ty">Type</label><select id="ty" name="ty"><?php foreach(['Staff','Intern'] as $o)echo '<option'.(($E['staff_type']??'Staff')===$o?' selected':'').'>'.$o.'</option>';?></select></div>
-<div><label for="r">Role</label><select id="r" name="r"><?php foreach((is_full()?ROLE_OPTS:['staff'=>ROLE_OPTS['staff']]) as $k=>$o)echo '<option value="'.$k.'"'.(($E['role']??'staff')===$k?' selected':'').'>'.$o.'</option>';?></select></div>
+<div><label for="ty">Type</label><select id="ty" name="ty" onchange="tyr()"><?php $curT=$E?(($E['role']??'staff')!=='staff'?'Management':($E['staff_type']??'Staff')):'Staff';foreach(array_merge(['Staff','Intern'],is_full()?['Management']:[]) as $o)echo '<option'.($curT===$o?' selected':'').'>'.$o.'</option>';?></select></div>
+<div><label for="r">Role</label><select id="r" name="r"><?php foreach(ROLE_OPTS as $k=>$o){if($k!=='staff'&&(!is_full()||(in_array($k,['super_admin','admin'],true)&&($E['role']??'')!==$k)))continue;echo '<option value="'.$k.'" data-g="'.($k==='staff'?'s':'h').'"'.(($E['role']??'staff')===$k?' selected':'').'>'.$o.'</option>';}?></select></div>
 <div><label for="sd">Start Date</label><input id="sd" name="sd" type="date" value="<?=e($E['start_date']??'')?>"></div>
 <div><label for="ed">End Date (Interns)</label><input id="ed" name="ed" type="date" value="<?=e($E['end_date']??'')?>"></div></div>
 <button class="btn"><?=$E?'Save changes':'Add'?></button> <?php if($E)echo '<a href="manage_staff.php" class="btn" style="text-decoration:none;display:inline-block;background:var(--soft);color:var(--tx);box-shadow:inset 0 0 0 1.5px var(--ln);margin-left:6px">Cancel</a>';?></form></div>
+<script>
+function tyr(){var hd=document.getElementById('ty').value==='Management',r=document.getElementById('r'),f=null;
+  [].forEach.call(r.options,function(o){var ok=(o.dataset.g==='h')===hd;o.disabled=!ok;o.hidden=!ok;if(ok&&!f)f=o;});
+  if(f&&r.options[r.selectedIndex].disabled)r.value=f.value;}
+tyr();
+</script>
 
 <style>.stf th,.stf td{padding:11px 9px}.stf .btn.s{margin:0 6px 0 0}</style>
 <?php foreach([['Admin and Other Roles',array_filter($U,fn($x)=>$x['role']!=='staff'),'No other users.'],['Staff',array_filter($U,fn($x)=>$x['role']==='staff'),'No staff yet.']] as [$ttl,$list,$empty]){?>
 <div class="card"><h2><?=e($ttl)?></h2><div class="wrap"><table class="stf"><tr><th>Name</th><th>Username</th><th>Type</th><th>Role</th><th>Card ID</th><th>Start</th><th>End</th><th>Status</th><th></th></tr>
 <?php foreach($list as $u){[$l,$c]=st($u,$today);
- echo '<tr><td>'.e($u['name']).'</td><td>'.e($u['username']).'</td><td>'.e($u['staff_type']).'</td><td>'.e(ROLE_LABELS[$u['role']]??$u['role']).'</td><td>'.e($u['card_id']?:'-').'</td><td>'.e($u['start_date']?:'-').'</td><td>'.e($u['end_date']?:'-').'</td><td><span class="p '.$c.'">'.$l.'</span></td><td>';
+ echo '<tr><td>'.e($u['name']).'</td><td>'.e($u['username']).'</td><td>'.e($u['role']!=='staff'?'Management':$u['staff_type']).'</td><td>'.e(ROLE_LABELS[$u['role']]??$u['role']).'</td><td>'.e($u['card_id']?:'-').'</td><td>'.e($u['start_date']?:'-').'</td><td>'.e($u['end_date']?:'-').'</td><td><span class="p '.$c.'">'.$l.'</span></td><td>';
  $lock=!is_full()&&in_array($u['role'],ADMIN_ROLES,true);   // HR / Manager cannot touch admin accounts
  if(!$lock)echo '<a class="btn s" style="text-decoration:none;display:inline-block" href="?edit='.$u['id'].'">Edit</a>';
  if(!$lock&&(int)$u['id']!==$me){

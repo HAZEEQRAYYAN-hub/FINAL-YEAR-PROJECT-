@@ -51,16 +51,20 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
     }
   }
   elseif($a==='enroll'&&($_POST['id']??'')==='new'){               // brand-new person
-    $nm=trim($_POST['n']??'');$ty=($_POST['ty']??'')==='Intern'?'Intern':'Staff';
+    $nm=trim($_POST['n']??'');$hi=($_POST['ty']??'')==='Management';$hrole=in_array($_POST['hr']??'',HIGH_ROLES,true)?$_POST['hr']:'manager';$ty=($_POST['ty']??'')==='Intern'?'Intern':'Staff';
     $sd=$dt($_POST['sd']??'');$ed=$dt($_POST['ed']??'');$un=trim($_POST['u']??'');$pw=$_POST['pw']??'';
     if($nm==='')$msg='Enter the name';
+    elseif($hi&&!is_full())$msg='Only Admin or Super Admin can add CEO, Department Manager or HR Manager';
     elseif($sd!==''&&$ed!==''&&$ed<$sd)$msg='End date is before the start date';
     elseif($pw!==''&&strlen($pw)<6)$msg='Password must be 6 or more characters';
     elseif($un!==''&&rows(q('SELECT id FROM users WHERE username=?','s',$un)))$msg='That username is taken';
     else{
       if($un==='')$un=mkuser($nm);
       $gen=$pw==='';if($gen)$pw=bin2hex(random_bytes(4));
-      q("REPLACE INTO pending_enroll(id,user_id,reason,expires_at,new_name,new_type,new_username,new_hash,new_start,new_end) VALUES(1,NULL,'New card',?,?,?,?,?,NULLIF(?,''),NULLIF(?,''))",'sssssss',date('Y-m-d H:i:s',time()+$WAIT),$nm,$ty,$un,password_hash($pw,PASSWORD_DEFAULT),$sd,$ed);
+      if($hi){                                                      // CEO / Department Manager / HR Manager: create the account now, then wait for its card
+        q("INSERT INTO users(username,password_hash,role,name,staff_type,start_date,end_date) VALUES(?,?,?,?,'Staff',NULLIF(?,''),NULLIF(?,''))",'ssssss',$un,password_hash($pw,PASSWORD_DEFAULT),$hrole,$nm,$sd,$ed);
+        q("REPLACE INTO pending_enroll(id,user_id,reason,expires_at) VALUES(1,?,'New card',?)",'is',$db->insert_id,date('Y-m-d H:i:s',time()+$WAIT));
+      }else q("REPLACE INTO pending_enroll(id,user_id,reason,expires_at,new_name,new_type,new_username,new_hash,new_start,new_end) VALUES(1,NULL,'New card',?,?,?,?,?,NULLIF(?,''),NULLIF(?,''))",'sssssss',date('Y-m-d H:i:s',time()+$WAIT),$nm,$ty,$un,password_hash($pw,PASSWORD_DEFAULT),$sd,$ed);
       $_SESSION['np']=['n'=>$nm,'u'=>$un,'p'=>$gen?$pw:null];
       $msg='Ready. Tap the new card on the reader within '.$WAIT.' seconds.';
     }
@@ -146,8 +150,9 @@ const t=setInterval(async()=>{try{
 <label style="display:flex;gap:8px;align-items:center;font-size:15px;color:var(--tx)"><input type="radio" name="mode" value="new" checked style="width:auto" onchange="sw()"> New person</label>
 <div id="nw"><div class="row">
 <div><label for="n">Full Name</label><input id="n" name="n" autocomplete="off" placeholder="e.g. Nurul Izzah"></div>
-<div><label for="ty">Type</label><select id="ty" name="ty" onchange="sw()"><option>Staff</option><option>Intern</option></select></div>
-<div id="ew" style="display:none"><label for="ed">Last day of internship</label><input id="ed" name="ed" type="date"></div></div></div>
+<div><label for="ty">Type</label><select id="ty" name="ty" onchange="sw()"><option>Staff</option><option>Intern</option><?php if(is_full()){?><option>Management</option><?php }?></select></div>
+<div id="ew" style="display:none"><label for="ed">Last day of internship</label><input id="ed" name="ed" type="date"></div>
+<div id="hw" style="display:none"><label for="hr">Role</label><select id="hr" name="hr"><?php foreach(HIGH_ROLES as $k)echo '<option value="'.$k.'">'.e(ROLE_LABELS[$k]).'</option>';?></select></div></div></div>
 <?php if($optsNew!==''){?>
 <label style="display:flex;gap:8px;align-items:center;font-size:15px;color:var(--tx);margin-top:14px"><input type="radio" name="mode" value="old" style="width:auto" onchange="sw()"> Someone already added without a card</label>
 <div id="ow" style="display:none"><label for="pid">Person</label><select id="pid" name="pid"><option value="">Choose...</option><?=$optsNew?></select></div>
@@ -157,7 +162,8 @@ const t=setInterval(async()=>{try{
 function sw(){const n=document.querySelector('input[name=mode]:checked').value==='new';
   document.getElementById('nw').style.display=n?'block':'none';
   const o=document.getElementById('ow');if(o)o.style.display=n?'none':'block';
-  document.getElementById('ew').style.display=(n&&document.getElementById('ty').value==='Intern')?'block':'none';}
+  document.getElementById('ew').style.display=(n&&document.getElementById('ty').value==='Intern')?'block':'none';
+  const hw=document.getElementById('hw');if(hw)hw.style.display=(n&&document.getElementById('ty').value==='Management')?'block':'none';}
 window.addEventListener('load',()=>setTimeout(()=>{const f=document.getElementById('n');if(f&&document.activeElement!==f)f.value='';},300));
 </script></div>
 

@@ -14,6 +14,23 @@ $ts=time();$saved=isset($_GET['ts'])&&$_GET['ts']!=='';
 if($saved){$t=(int)$_GET['ts'];if($t<time()-7*86400||$t>time()+300)die('Invalid time');$ts=min($t,time());}
 $today=date('Y-m-d',$ts);$now=date('H:i:s',$ts);$nm=mins($now);
 
+// Manage RFID "replace card" step 1: the admin pressed Scan old card.
+// The card tapped now is the OLD card: find its holder, then wait for the NEW card (handled further down).
+if(($uid!==''||$txt!=='')&&!$saved){
+  $SC=rows(q("SELECT id,new_name FROM pending_enroll WHERE id=1 AND reason='Scan' AND user_id IS NULL AND expires_at>?",'s',date('Y-m-d H:i:s')))[0]??null;
+  if($SC){
+    $H=null;                                                      // same matching as a normal tap: card UID first, then the text on the card
+    foreach(array_unique(array_filter([$uid,$txt],'strlen')) as $c){
+      $H=rows(q('SELECT id,name FROM users WHERE card_id=?','s',$c))[0]??null;
+      if($H)break;
+    }
+    if(!$H)die('Unknown card');                                   // not a registered card: keep waiting
+    $why=in_array($SC['new_name'],['Damaged','Replaced'],true)?$SC['new_name']:'Replaced';
+    q("UPDATE pending_enroll SET user_id=?,reason=?,new_name=NULL,expires_at=? WHERE id=1",'iss',$H['id'],$why,date('Y-m-d H:i:s',time()+20));
+    die('CARD ADDED '.$H['name']);                               // the reader shows the holder's name
+  }
+}
+
 // find the person: card UID first, then the old text-on-card ID
 $U=null;
 foreach(array_unique(array_filter([$uid,$txt],'strlen')) as $c){
@@ -23,7 +40,7 @@ foreach(array_unique(array_filter([$uid,$txt],'strlen')) as $c){
 
 if(!$U){                                         // unknown card: maybe the admin is enrolling a new card
   $P=($uid!==''&&!$saved)?(rows(q('SELECT * FROM pending_enroll WHERE id=1 AND expires_at>?','s',date('Y-m-d H:i:s')))[0]??null):null;
-  if(!$P)die('Unknown card');
+  if(!$P||$P['reason']==='Scan')die('Unknown card');
   if(rows(q('SELECT id FROM card_history WHERE old_card=?','s',$uid)))die('Card retired');
   if($P['user_id']===null){                         // brand-new person typed on the website
     try{q('INSERT INTO users(username,password_hash,role,name,card_id,staff_type,start_date,end_date) VALUES(?,?,?,?,?,?,?,?)','ssssssss',$P['new_username'],$P['new_hash'],'staff',$P['new_name'],$uid,$P['new_type'],$P['new_start'],$P['new_end']);}

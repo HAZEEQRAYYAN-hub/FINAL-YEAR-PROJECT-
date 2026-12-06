@@ -4,9 +4,9 @@ $now=date('Y-m-d H:i:s');$msg='';
 $WAIT=10;                                       // seconds the system waits for the new card to be tapped
 if(isset($_GET['status'])){                       // used by the page to wait for the tap
   header('Content-Type: application/json');header('Cache-Control: no-store');
-  $w=rows(q('SELECT user_id FROM pending_enroll WHERE id=1 AND expires_at>?','s',$now));
-  $h=rows(q('SELECT h.id,h.new_card,u.name FROM card_history h JOIN users u ON u.id=h.user_id ORDER BY h.id DESC LIMIT 1'))[0]??['id'=>0];
-  echo json_encode(['waiting'=>count($w)>0,'hid'=>(int)$h['id'],'name'=>$h['name']??'','card'=>$h['new_card']??'']);exit;
+  $w=rows(q('SELECT user_id,reason FROM pending_enroll WHERE id=1 AND expires_at>?','s',$now));
+  $h=rows(q('SELECT h.id,h.new_card,h.reason,u.name FROM card_history h JOIN users u ON u.id=h.user_id ORDER BY h.id DESC LIMIT 1'))[0]??['id'=>0];
+  echo json_encode(['waiting'=>count($w)>0,'scan'=>$w&&$w[0]['reason']==='Scan','hid'=>(int)$h['id'],'name'=>$h['name']??'','card'=>$h['new_card']??'','reason'=>$h['reason']??'']);exit;
 }
 $WHY=['New card','Lost','Damaged','Replaced','Other'];
 $dt=fn($v)=>preg_match('/^\d{4}-\d{2}-\d{2}$/',(string)$v)?$v:'';
@@ -17,6 +17,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
   $why=in_array($_POST['why']??'',$WHY,true)?$_POST['why']:'Other';
   $U=rows(q('SELECT id,card_id FROM users WHERE id=?','i',$id))[0]??null;
   if($a==='cancel'){q('DELETE FROM pending_enroll WHERE id=1');$msg='Cancelled';}
+  elseif($a==='scan'){                                              // step 1: wait for the OLD card
+    $sw=in_array($_POST['why']??'',['Damaged','Replaced'],true)?$_POST['why']:'Replaced';
+    q("REPLACE INTO pending_enroll(id,user_id,reason,new_name,expires_at) VALUES(1,NULL,'Scan',?,?)",'ss',$sw,date('Y-m-d H:i:s',time()+20));
+    $msg='Ready. Tap the old card on the reader within 20 seconds.';
+  }
   elseif($a==='enroll'&&($_POST['id']??'')==='new'){               // brand-new person
     $nm=trim($_POST['n']??'');$ty=($_POST['ty']??'')==='Intern'?'Intern':'Staff';
     $sd=$dt($_POST['sd']??'');$ed=$dt($_POST['ed']??'');$un=trim($_POST['u']??'');$pw=$_POST['pw']??'';
@@ -40,14 +45,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
       $msg='Ready. Tap the new card on the reader within '.$WAIT.' seconds.';}
   }
 }
-if($_SERVER['REQUEST_METHOD']==='POST'){$_SESSION['flash']=$msg;header('Location: manage_rfid.php');exit;}   // Refresh must not re-send the form
-if(!empty($_SESSION['flash'])){$msg=$_SESSION['flash'];unset($_SESSION['flash']);}
 $P=rows(q("SELECT id,name,staff_type,card_id,active FROM users WHERE role='staff' ORDER BY name"));
 $H=rows(q("SELECT h.*,u.name FROM card_history h JOIN users u ON u.id=h.user_id ORDER BY h.id DESC LIMIT 30"));
 $pend=rows(q('SELECT COALESCE(u.name,p.new_name) name,p.expires_at FROM pending_enroll p LEFT JOIN users u ON u.id=p.user_id WHERE p.id=1 AND p.expires_at>?','s',$now))[0]??null;
 if(!$pend)unset($_SESSION['np']);
+$SCN=rows(q("SELECT expires_at FROM pending_enroll WHERE id=1 AND reason='Scan' AND expires_at>?",'s',$now))[0]??null;
+if($SCN)$pend=null;
 $hid0=(int)rows(q('SELECT COALESCE(MAX(id),0) m FROM card_history'))[0]['m'];
-head('Manage RFID','admin.php',admin_tabs(),'manage_rfid.php');
+head('Manage RFID','admin.php',ADMIN_TABS+['settings.php'=>'Settings'],'manage_rfid.php');
 if($msg)echo '<div class="msg">'.e($msg).'</div>';
 $why='';foreach($WHY as $w)$why.='<option>'.$w.'</option>';
 $optsNew='';$optsOld='<option value="">Choose...</option>';
@@ -55,9 +60,22 @@ foreach($P as $x){
   if($x['card_id']===null)$optsNew.='<option value="'.$x['id'].'">'.e($x['name']).'</option>';
   else $optsOld.='<option value="'.$x['id'].'">'.e($x['name']).' (card: '.e($x['card_id']).')</option>';
 }?>
-<?php if($pend){?>
+<?php if($SCN){?>
+<div class="card"><h2>Scan the old card</h2>
+<p style="font-size:18px;font-weight:600">Tap the card you want to replace on the reader now...</p>
+<p class="mut">The system will show the name of the person who holds it. Time left: <b id="left"><?=max(0,strtotime($SCN['expires_at'])-time())?></b> seconds</p>
+<form method="post"><?=csrf()?><input type="hidden" name="a" value="cancel"><button class="btn x">Cancel</button></form>
+<script>
+let left=<?=max(0,strtotime($SCN['expires_at'])-time())?>;
+setInterval(()=>{left=Math.max(0,left-1);document.getElementById('left').textContent=left;},1000);
+const t=setInterval(async()=>{try{
+  const r=await (await fetch('manage_rfid.php?status=1',{cache:'no-store'})).json();
+  if(!r.scan){clearInterval(t);location.href='manage_rfid.php';}   // old card detected (next step) or time is up
+}catch(e){}},1500);
+</script></div>
+<?php }elseif($pend){?>
 <div class="card"><h2>Waiting for a card</h2>
-<p id="wait" style="font-size:18px;font-weight:600">Waiting for a card for <?=e($pend['name'])?>... tap the card on the reader now.</p>
+<p id="wait" style="font-size:18px;font-weight:600">Waiting for a card for <?=e($pend['name'])?>... tap the new card on the reader now.</p>
 <p class="mut">Time left: <b id="left"><?=max(0,strtotime($pend['expires_at'])-time())?></b> seconds</p>
 <?php $np=$_SESSION['np']??null;if($np){?><p class="mut">Login for <?=e($np['n'])?>: username <b><?=e($np['u'])?></b><?=$np['p']?', password <b>'.e($np['p']).'</b> (note it down now)':''?></p><?php }?>
 <form method="post"><?=csrf()?><input type="hidden" name="a" value="cancel"><button class="btn x">Cancel</button></form>
@@ -70,7 +88,7 @@ const t=setInterval(async()=>{try{
   const r=await (await fetch('manage_rfid.php?status=1',{cache:'no-store'})).json();
   if(!r.waiting){clearInterval(t);
     const ok=r.hid>hid0,w=document.getElementById('wait');
-    w.textContent=ok?('Card added for '+r.name+' ('+r.card+'). It can be used now.'+(cred?' Login: '+cred+'.':'')):'Time is up. Press Start again.';
+    w.textContent=ok?((r.reason&&r.reason!=='New card'?'Card replaced for ':'Card added for ')+r.name+' ('+r.card+'). It can be used now.'+(cred?' Login: '+cred+'.':'')):'Time is up. Press Start again.';
     if(!ok||!cred)setTimeout(()=>location.href='manage_rfid.php',2500);
     else{const a=document.createElement('a');a.href='manage_rfid.php';a.textContent=' Done';w.appendChild(a);}}
 }catch(e){}},2000);
@@ -97,6 +115,12 @@ window.addEventListener('load',()=>setTimeout(()=>{const f=document.getElementBy
 </script></div>
 
 <div class="card"><h2>2. Damaged, Lost or Replaced Card</h2>
+<p class="mut">Tap the old card first. The system shows who holds it, then you tap the new card.</p>
+<form method="post"><?=csrf()?><input type="hidden" name="a" value="scan"><div class="row">
+<div><label for="whys">Reason</label><select id="whys" name="why"><option>Damaged</option><option>Replaced</option></select></div>
+<div><button class="btn" style="margin-top:0">Scan old card</button></div></div></form>
+<hr style="border:0;border-top:1px solid var(--ln);margin:18px 0">
+<p class="mut">Card lost, so it cannot be scanned? Choose the name instead.</p>
 <form method="post"><?=csrf()?><input type="hidden" name="a" value="enroll"><div class="row">
 <div><label for="ido">Full Name</label><select id="ido" name="id" required><?=$optsOld?></select></div>
 <div><label for="whyo">Reason</label><select id="whyo" name="why"><option>Damaged</option><option>Lost</option><option>Replaced</option></select></div></div>

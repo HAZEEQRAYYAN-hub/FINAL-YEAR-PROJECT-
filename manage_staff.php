@@ -41,6 +41,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
 if(!empty($_SESSION['flash'])){$msg=$_SESSION['flash'];unset($_SESSION['flash']);}
 $E=isset($_GET['edit'])?(rows(q('SELECT * FROM users WHERE id=?','i',(int)$_GET['edit']))[0]??null):null;
 $U=rows(q('SELECT * FROM users ORDER BY role,name'));
+$rank=['super_admin'=>1,'admin'=>2,'manager'=>3,'hr'=>4,'staff'=>5];   // highest role first, then by name
+usort($U,fn($a,$b)=>[$rank[$a['role']]??9,strtolower($a['name'])]<=>[$rank[$b['role']]??9,strtolower($b['name'])]);
 function st($u,$t){if(!$u['active'])return ['Inactive','bad'];if($u['start_date']&&$u['start_date']>$t)return ['Not started','warn'];if($u['end_date']&&$u['end_date']<$t)return ['Ended','mut'];return ['Active','ok'];}
 head('Manage staff','admin.php',admin_tabs(),'manage_staff.php');
 if($msg)echo '<div class="msg">'.e($msg).'</div>';?>
@@ -57,8 +59,9 @@ if($msg)echo '<div class="msg">'.e($msg).'</div>';?>
 <div><label for="ed">End Date (Interns)</label><input id="ed" name="ed" type="date" value="<?=e($E['end_date']??'')?>"></div></div>
 <button class="btn"><?=$E?'Save changes':'Add'?></button> <?php if($E)echo '<a href="manage_staff.php" class="btn" style="text-decoration:none;display:inline-block;background:var(--soft);color:var(--tx);box-shadow:inset 0 0 0 1.5px var(--ln);margin-left:6px">Cancel</a>';?></form></div>
 
-<div class="card"><h2>Users/Staff</h2><div class="wrap"><table><tr><th>Name</th><th>Username</th><th>Type</th><th>Role</th><th>Card ID</th><th>Start</th><th>End</th><th>Status</th><th></th></tr>
-<?php foreach($U as $u){[$l,$c]=st($u,$today);
+<?php foreach([['Admin and Other Roles',array_filter($U,fn($x)=>$x['role']!=='staff'),'No other users.'],['Staff',array_filter($U,fn($x)=>$x['role']==='staff'),'No staff yet.']] as [$ttl,$list,$empty]){?>
+<div class="card"><h2><?=e($ttl)?></h2><div class="wrap"><table><tr><th>Name</th><th>Username</th><th>Type</th><th>Role</th><th>Card ID</th><th>Start</th><th>End</th><th>Status</th><th></th></tr>
+<?php foreach($list as $u){[$l,$c]=st($u,$today);
  echo '<tr><td>'.e($u['name']).'</td><td>'.e($u['username']).'</td><td>'.e($u['staff_type']).'</td><td>'.e(ROLE_LABELS[$u['role']]??$u['role']).'</td><td>'.e($u['card_id']?:'-').'</td><td>'.e($u['start_date']?:'-').'</td><td>'.e($u['end_date']?:'-').'</td><td><span class="p '.$c.'">'.$l.'</span></td><td>';
  $lock=!is_full()&&in_array($u['role'],ADMIN_ROLES,true);   // HR / Manager cannot touch admin accounts
  if(!$lock)echo '<a class="btn s" style="text-decoration:none;display:inline-block" href="?edit='.$u['id'].'">Edit</a>';
@@ -66,5 +69,7 @@ if($msg)echo '<div class="msg">'.e($msg).'</div>';?>
   echo '<form class="i" method="post">'.csrf().'<input type="hidden" name="a" value="toggle"><input type="hidden" name="id" value="'.$u['id'].'"><button class="btn s">'.($u['active']?'Deactivate':'Activate').'</button></form>';
   if(is_full())echo '<form class="i" method="post" onsubmit="return confirm(&quot;Delete this person and their leave requests? Attendance records are kept.&quot;)">'.csrf().'<input type="hidden" name="a" value="delete"><input type="hidden" name="id" value="'.$u['id'].'"><button class="btn s x">Delete</button></form>';
  }
- echo '</td></tr>';}?></table></div></div>
-<?php foot();
+ echo '</td></tr>';}
+if(!$list)echo '<tr><td colspan="9" class="mut">'.e($empty).'</td></tr>';?></table></div></div>
+<?php }
+foot();

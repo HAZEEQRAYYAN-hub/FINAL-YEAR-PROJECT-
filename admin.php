@@ -14,6 +14,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
     }catch(mysqli_sql_exception $x){$msg='That code already exists';}
   }
   if($a==='lt_toggle'){q('UPDATE leave_types SET active=1-active WHERE code=?','s',(string)($_POST['code']??''));$msg='Leave type updated';}
+  if($a==='lt_delete'){                                             // delete a leave type (only if no leave request uses it)
+    $lc=(string)($_POST['code']??'');
+    $used=(int)rows(q('SELECT COUNT(*) c FROM leave_requests WHERE type=?','s',$lc))[0]['c'];
+    if($used>0)$msg='Cannot delete '.$lc.': '.$used.' leave request(s) use it. Use Hide instead.';
+    else{q('DELETE FROM leave_types WHERE code=?','s',$lc);$msg='Leave type deleted';}
+  }
   if($a==='delete'&&!is_full())$msg='Only Admin or Super Admin can delete users';
   elseif($a==='delete'){
     $id=(int)($_POST['id']??0);
@@ -38,10 +44,11 @@ head('Admin','admin.php',admin_tabs(),$p);
 if($msg)echo '<div class="msg">'.e($msg).'</div>';
 
 if($p==='live'){?>
-<style>@keyframes fl{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--pri) 70%,transparent)}100%{box-shadow:0 0 0 22px color-mix(in srgb,var(--pri) 0%,transparent)}}#last.flash{animation:fl 1.4s}</style>
+<style>@keyframes fl{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--pri) 70%,transparent)}100%{box-shadow:0 0 0 22px color-mix(in srgb,var(--pri) 0%,transparent)}}#last.flash{animation:fl 1.4s}#tb1,#tb2{table-layout:fixed;width:100%}#tb1 th:first-child,#tb2 th:first-child{width:28%}#tb1 th:not(:first-child),#tb2 th:not(:first-child){width:18%}#tb1 td,#tb2 td{overflow:hidden;text-overflow:ellipsis}</style>
 <div class="card" id="last" style="display:none"><h2>Latest scan</h2><div id="lastTxt" style="font-size:20px;font-weight:600"></div></div>
 <div class="stats" id="stats"></div>
-<div class="card"><h2>Today <span class="mut" id="lt" style="font-size:13px"></span></h2><div class="wrap"><table id="tb"></table></div></div>
+<div class="card"><h2>High Department (Manager, HR) <span class="mut" id="lt" style="font-size:13px"></span></h2><div class="wrap"><table id="tb1"></table></div></div>
+<div class="card"><h2>Staff</h2><div class="wrap"><table id="tb2"></table></div></div>
 <script>
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cls=s=>/On Time|Approved/.test(s)?'ok':/Late|Pending|leave|Early/.test(s)?'warn':/Rejected|Not in/.test(s)?'bad':'mut';
@@ -51,11 +58,15 @@ async function go(){
     const res=await fetch('live.php',{cache:'no-store'});
     if(res.status===401){location='index.php';return}
     const r=await res.json();
-    document.getElementById('stats').innerHTML=[['Staff',r.rows.length],['In Office',r.in],['Late',r.late],['Pending Leave',r.pending]]
+    document.getElementById('stats').innerHTML=[['Total',r.rows.length],['In Office',r.in],['Late',r.late],['Pending Leave',r.pending]]
       .map(x=>'<div><b>'+x[1]+'</b>'+x[0]+'</div>').join('');
     document.getElementById('lt').textContent='Updated '+r.time+' (live, every 2 seconds)';
-    document.getElementById('tb').innerHTML='<tr><th>Name</th><th>Clock in</th><th>Clock out</th><th>Worked</th><th>Status</th></tr>'+
-      (r.rows.length?r.rows.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+(x.clock_in||'-')+'</td><td>'+(x.clock_out||'-')+'</td><td>'+(x.worked||'-')+'</td><td><span class="p '+cls(x.st)+'">'+esc(x.st)+'</span></td></tr>').join(''):'<tr><td colspan="5" class="mut">No staff yet.</td></tr>');
+    const RL={manager:'Manager',hr:'HR'};
+    const head='<tr><th>Name</th><th>Clock in</th><th>Clock out</th><th>Worked</th><th>Status</th></tr>';
+    const row=x=>'<tr><td>'+esc(x.name)+(RL[x.role]?' <span class="mut">('+RL[x.role]+')</span>':'')+'</td><td>'+(x.clock_in||'-')+'</td><td>'+(x.clock_out||'-')+'</td><td>'+(x.worked||'-')+'</td><td><span class="p '+cls(x.st)+'">'+esc(x.st)+'</span></td></tr>';
+    const fill=(id,list,none)=>{document.getElementById(id).innerHTML=head+(list.length?list.map(row).join(''):'<tr><td colspan="5" class="mut">'+none+'</td></tr>')};
+    fill('tb1',r.rows.filter(x=>x.role!=='staff'),'No manager or HR yet.');
+    fill('tb2',r.rows.filter(x=>x.role==='staff'),'No staff yet.');
     if(r.last){
       const out=r.last.clock_out&&r.last.clock_out>=r.last.clock_in;
       const t=out?r.last.clock_out:r.last.clock_in;
@@ -75,6 +86,7 @@ go();setInterval(go,2000);
 if($p==='report'){
   function wdl($a,$b){$o=[];for($d=strtotime($a);$d<=strtotime($b);$d+=86400)if(date('N',$d)<6)$o[]=date('Y-m-d',$d);return $o;}
   $per=in_array($_GET['t']??'',['daily','weekly','monthly'],true)?$_GET['t']:'daily';
+  $grp=in_array($_GET['g']??'',['staff','high','both'],true)?$_GET['g']:'staff';   // which group to show / print
   $ref=preg_match('/^\d{4}-\d{2}-\d{2}$/',$_GET['d']??'')?$_GET['d']:$today;
   $d=new DateTime($ref);
   if($per==='daily'){$f=clone $d;$t=clone $d;}
@@ -85,10 +97,10 @@ if($p==='report'){
   $fd=7.0;$hd=3.0;
   try{foreach(rows(q("SELECT k,v FROM settings WHERE k IN('full_day_hours','half_day_hours')")) as $x){if($x['k']==='full_day_hours')$fd=(float)$x['v'];else $hd=(float)$x['v'];}}catch(mysqli_sql_exception $x){}
   $fds=sprintf('%.2F',$fd);$hds=sprintf('%.2F',$hd);
-  $S=[];
+  $S=[];$rl="'staff','".implode("','",HIGH_ROLES)."'";
   foreach(['a.overtime','0'] as $otc){
-    try{$S=rows(q("SELECT u.id,u.name,u.start_date,u.end_date,COUNT(a.id) present,COALESCE(SUM(a.in_status='Late'),0) late,COALESCE(SUM(a.out_status='Early Leave'),0) early,COALESCE(SUM(a.hours),0) hrs,COALESCE(SUM($otc),0) ot,COALESCE(SUM(a.clock_out IS NOT NULL AND a.hours>=$fds),0) fulld,COALESCE(SUM(a.clock_out IS NOT NULL AND a.hours>=$hds AND a.hours<$fds),0) halfd,COALESCE(SUM(a.clock_out IS NOT NULL AND a.hours<$hds),0) shortd,COALESCE(SUM(a.clock_out IS NULL AND a.work_date<'$today'),0) noout
-      FROM users u LEFT JOIN attendance a ON a.user_id=u.id AND a.work_date BETWEEN ? AND ? WHERE u.role='staff' AND (u.start_date IS NULL OR u.start_date<=?) AND (u.end_date IS NULL OR u.end_date>=?) GROUP BY u.id,u.name,u.start_date,u.end_date ORDER BY u.name",'ssss',$from,$to,$to,$from));break;}catch(mysqli_sql_exception $x){}
+    try{$S=rows(q("SELECT u.id,u.name,u.role,u.start_date,u.end_date,COUNT(a.id) present,COALESCE(SUM(a.in_status='Late'),0) late,COALESCE(SUM(a.out_status='Early Leave'),0) early,COALESCE(SUM(a.hours),0) hrs,COALESCE(SUM($otc),0) ot,COALESCE(SUM(a.clock_out IS NOT NULL AND a.hours>=$fds),0) fulld,COALESCE(SUM(a.clock_out IS NOT NULL AND a.hours>=$hds AND a.hours<$fds),0) halfd,COALESCE(SUM(a.clock_out IS NOT NULL AND a.hours<$hds),0) shortd,COALESCE(SUM(a.clock_out IS NULL AND a.work_date<'$today'),0) noout
+      FROM users u LEFT JOIN attendance a ON a.user_id=u.id AND a.work_date BETWEEN ? AND ? WHERE u.role IN ($rl) AND (u.start_date IS NULL OR u.start_date<=?) AND (u.end_date IS NULL OR u.end_date>=?) GROUP BY u.id,u.name,u.role,u.start_date,u.end_date ORDER BY u.name",'ssss',$from,$to,$to,$from));break;}catch(mysqli_sql_exception $x){}
   }
   $AD=[];foreach(rows(q('SELECT user_id,work_date FROM attendance WHERE work_date BETWEEN ? AND ?','ss',$from,$to)) as $x)$AD[$x['user_id']][$x['work_date']]=1;
   $L=[];$P=[];$LD=[];$LR=[];
@@ -105,18 +117,20 @@ if($p==='report'){
   $LT=[];foreach(rows(q('SELECT code,name,active FROM leave_types ORDER BY sort,code')) as $t)$LT[$t['code']]=$t;
   $cols=[];foreach($LT as $c=>$t){$used=false;foreach($L as $lu)if(($lu[$c]??0)>0)$used=true;if($t['active']||$used)$cols[]=$c;}
   ?>
-<style>main{max-width:none}.rep-f{margin-bottom:26px}.rep-f .btn{margin-top:0;white-space:nowrap}.rep-f .bt{flex:none;display:flex;gap:8px;flex-wrap:nowrap}.rep{table-layout:auto;width:100%}.rep th,.rep td{padding:8px 4px;font-size:12.5px;text-align:center;white-space:normal;line-height:1.25}.rep th:first-child,.rep td:first-child{text-align:left;padding-left:12px;white-space:nowrap}.rep td{white-space:nowrap}@media print{@page{size:landscape;margin:8mm}main{padding:0;max-width:none}.card{border:0;padding:0}.wrap{overflow:visible}.rep{width:100%}.rep th,.rep td{font-size:10px;padding:5px 2px}.rep th:first-child,.rep td:first-child{padding-left:4px}.rep td{white-space:nowrap}}</style>
+<style>main{max-width:none}.rep-f{margin-bottom:26px}.rep-f .btn{margin-top:0;white-space:nowrap}.rep-f .bt{flex:none;display:flex;gap:8px;flex-wrap:nowrap}.rep{table-layout:auto;width:100%}.rep th,.rep td{padding:8px 4px;font-size:12.5px;text-align:center;white-space:normal;line-height:1.25}.rep th:first-child,.rep td:first-child{text-align:left;padding-left:12px;white-space:nowrap}.rep td{white-space:nowrap}@media print{@page{size:landscape;margin:8mm}main{padding:0;max-width:none}.card{border:0;padding:0}.wrap{overflow:visible}.rep{width:100%}.rep th,.rep td{font-size:10px;padding:5px 2px}.rep th:first-child,.rep td:first-child{padding-left:4px}.rep td{white-space:nowrap}}@media print{.repg+.repg{break-before:page;page-break-before:always}}</style>
 <div class="card"><h2>Reports</h2><form class="row noprint rep-f" method="get" action="admin.php"><input type="hidden" name="p" value="report">
 <div><label for="t">Period</label><select id="t" name="t" onchange="this.form.submit()"><?php foreach(['daily'=>'Daily','weekly'=>'Weekly (Mon to Sun)','monthly'=>'Monthly'] as $k=>$v)echo '<option value="'.$k.'"'.($k===$per?' selected':'').'>'.$v.'</option>';?></select></div>
 <div><label for="d">Date</label><input id="d" type="date" name="d" value="<?=e($ref)?>" onchange="this.form.submit()"></div>
-<div class="bt"><button class="btn" type="submit">Generate</button><button class="btn" type="button" onclick="window.print()">Print</button></div></form>
-<div class="wrap"><table class="rep"><tr><th>Name</th><th>Present</th><th>Late</th><th>Early leave</th><th>Hours</th><th>Avg/day</th><th>Overtime</th><th>Full days</th><th>Half days</th><th>Under half</th><th>No clock out</th><?php foreach($cols as $c)echo '<th title="'.e($LT[$c]['name']).'">'.e($c).'</th>';?><th>Pending leave</th><th>Absent</th></tr>
-<?php foreach($S as $s){$i=$s['id'];$s0=max($from,$s['start_date']?:$from);$s1=min($end,$s['end_date']?:$end);
+<div><label for="g">Show</label><select id="g" name="g" onchange="this.form.submit()"><?php foreach(['staff'=>'Staff only','high'=>'High Department only','both'=>'Both (Staff and High Department)'] as $k=>$v)echo '<option value="'.$k.'"'.($k===$grp?' selected':'').'>'.$v.'</option>';?></select></div>
+<div class="bt"><button class="btn" type="submit">Generate</button><button class="btn" type="button" onclick="window.print()">Print</button></div></form></div>
+<?php foreach([['High Department (Manager, HR)',false],['Staff',true]] as [$gt,$isS]){if(($grp==='high'&&$isS)||($grp==='staff'&&!$isS))continue;$G=array_filter($S,fn($x)=>($x['role']==='staff')===$isS);?>
+<div class="card repg"><h2><?=e($gt)?></h2><div class="wrap"><table class="rep"><tr><th>Name</th><th>Present</th><th>Late</th><th>Early leave</th><th>Hours</th><th>Avg/day</th><th>Overtime</th><th>Full days</th><th>Half days</th><th>Under half</th><th>No clock out</th><?php foreach($cols as $c)echo '<th title="'.e($LT[$c]['name']).'">'.e($c).'</th>';?><th>Pending leave</th><th>Absent</th></tr>
+<?php foreach($G as $s){$i=$s['id'];$s0=max($from,$s['start_date']?:$from);$s1=min($end,$s['end_date']?:$end);
  $ab=0;if($s0<=$s1)foreach(wdl($s0,$s1) as $dd){if(empty($AD[$i][$dd]))$ab+=max(0,1-($LD[$i][$dd]??0));}
  $lc='';foreach($cols as $c)$lc.='<td>'.round($L[$i][$c]??0,1).'</td>';
  echo '<tr><td>'.e($s['name']).'</td><td>'.$s['present'].'</td><td>'.$s['late'].'</td><td>'.$s['early'].'</td><td>'.round($s['hrs'],2).'</td><td>'.($s['present']?round($s['hrs']/$s['present'],2):0).'</td><td>'.round($s['ot'],2).'</td><td>'.$s['fulld'].'</td><td>'.$s['halfd'].'</td><td>'.$s['shortd'].'</td><td>'.$s['noout'].'</td>'.$lc.'<td>'.round($P[$i]??0,1).'</td><td>'.round($ab,1).'</td></tr>';}
-if(!$S)echo '<tr><td colspan="'.(13+count($cols)).'" class="mut">No staff yet.</td></tr>';?></table></div></div>
-<?php }
+if(!$G)echo '<tr><td colspan="'.(13+count($cols)).'" class="mut">'.($isS?'No staff yet.':'No manager or HR yet.').'</td></tr>';?></table></div></div>
+<?php }}
 
 if($p==='leaves'){
   $R=rows(q("SELECT l.*,u.name FROM leave_requests l JOIN users u ON u.id=l.user_id ORDER BY l.id DESC"));?>
@@ -126,9 +140,10 @@ if($p==='leaves'){
  echo '</td></tr>';}
 if(!$R)echo '<tr><td colspan="8" class="mut">No leave requests yet.</td></tr>';?></table></div></div>
 <?php $LT=rows(q('SELECT * FROM leave_types ORDER BY sort,code'));?>
+<style>.ltt th:last-child,.ltt td:last-child{text-align:center}.ltt .btn.s{margin:0 6px}</style>
 <div class="card"><h2>Leave Types</h2>
-<div class="wrap"><table><tr><th>Code</th><th>Name</th><th>Status</th><th></th></tr>
-<?php foreach($LT as $t)echo '<tr><td>'.e($t['code']).'</td><td>'.e($t['name']).'</td><td>'.($t['active']?'<span class="p ok">Available</span>':'<span class="p mut">Hidden</span>').'</td><td><form class="i" method="post">'.csrf().'<input type="hidden" name="a" value="lt_toggle"><input type="hidden" name="code" value="'.e($t['code']).'"><button class="btn s">'.($t['active']?'Hide':'Show').'</button></form></td></tr>';?></table></div></div>
+<div class="wrap"><table class="ltt"><tr><th>Code</th><th>Name</th><th>Status</th><th></th></tr>
+<?php foreach($LT as $t)echo '<tr><td>'.e($t['code']).'</td><td>'.e($t['name']).'</td><td>'.($t['active']?'<span class="p ok">Available</span>':'<span class="p mut">Hidden</span>').'</td><td><form class="i" method="post">'.csrf().'<input type="hidden" name="a" value="lt_toggle"><input type="hidden" name="code" value="'.e($t['code']).'"><button class="btn s">'.($t['active']?'Hide':'Show').'</button></form><form class="i" method="post" onsubmit="return confirm(&quot;Delete this leave type?&quot;)">'.csrf().'<input type="hidden" name="a" value="lt_delete"><input type="hidden" name="code" value="'.e($t['code']).'"><button class="btn s x">Delete</button></form></td></tr>';?></table></div></div>
 <div class="card"><h2>Add Leave Type</h2>
 <form method="post"><?=csrf()?><input type="hidden" name="a" value="lt_add"><div class="row">
 <div><label for="lc">Code (for example SL)</label><input id="lc" name="code" maxlength="10" required></div>

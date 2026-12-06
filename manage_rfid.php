@@ -73,7 +73,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
       $msg='Ready. Tap the new card on the reader within '.$WAIT.' seconds.';}
   }
 }
-$P=rows(q("SELECT id,name,staff_type,card_id,active FROM users WHERE role='staff' ORDER BY name"));
+$P=rows(q("SELECT id,name,staff_type,card_id,active FROM users WHERE role IN ('staff','".implode("','",HIGH_ROLES)."') ORDER BY name"));
 $H=rows(q("SELECT h.*,u.name FROM card_history h JOIN users u ON u.id=h.user_id ORDER BY h.id DESC LIMIT 30"));
 $pend=rows(q('SELECT COALESCE(u.name,p.new_name) name,p.expires_at FROM pending_enroll p LEFT JOIN users u ON u.id=p.user_id WHERE p.id=1 AND p.expires_at>?','s',$now))[0]??null;
 if(!$pend)unset($_SESSION['np']);
@@ -82,7 +82,7 @@ if($SCN)$pend=null;
 $HOLD=rows(q("SELECT p.expires_at,p.reason,u.name,u.username,u.card_id FROM pending_enroll p JOIN users u ON u.id=p.user_id WHERE p.id=1 AND p.new_name='HOLD' AND p.expires_at>?",'s',$now))[0]??null;
 if($HOLD)$pend=null;
 $hid0=(int)rows(q('SELECT COALESCE(MAX(id),0) m FROM card_history'))[0]['m'];
-head('Manage RFID','admin.php',ADMIN_TABS+['settings.php'=>'Settings'],'manage_rfid.php');
+head('Manage RFID','admin.php',admin_tabs(),'manage_rfid.php');
 if($msg)echo '<div class="msg">'.e($msg).'</div>';
 $why='';foreach($WHY as $w)$why.='<option>'.$w.'</option>';
 $optsNew='';$optsOld='<option value="">Choose...</option>';

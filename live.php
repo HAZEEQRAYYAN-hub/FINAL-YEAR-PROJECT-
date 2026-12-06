@@ -12,10 +12,11 @@ $fd=7.0;$hd=3.0;
 try{foreach(rows(q("SELECT k,v FROM settings WHERE k IN('full_day_hours','half_day_hours')")) as $x){if($x['k']==='full_day_hours')$fd=(float)$x['v'];else $hd=(float)$x['v'];}}catch(mysqli_sql_exception $x){}
 function hm($m){return intdiv($m,60).':'.sprintf('%02d',$m%60);}
 $R=null;
+$roles="'staff','".implode("','",HIGH_ROLES)."'";
 foreach(["(SELECT l.half FROM leave_requests l WHERE l.user_id=u.id AND l.status='Approved' AND ? BETWEEN l.from_date AND l.to_date LIMIT 1)","NULL"] as $lh){
   try{
-    $sql="SELECT u.name,a.clock_in,a.clock_out,a.in_status,a.hours,(SELECT l.type FROM leave_requests l WHERE l.user_id=u.id AND l.status='Approved' AND ? BETWEEN l.from_date AND l.to_date LIMIT 1) lv,$lh lh
-      FROM users u LEFT JOIN attendance a ON a.user_id=u.id AND a.work_date=? WHERE u.role='staff' AND u.active=1 AND (u.start_date IS NULL OR u.start_date<=?) AND (u.end_date IS NULL OR u.end_date>=?) ORDER BY u.name";
+    $sql="SELECT u.name,u.role,a.clock_in,a.clock_out,a.in_status,a.hours,(SELECT l.type FROM leave_requests l WHERE l.user_id=u.id AND l.status='Approved' AND ? BETWEEN l.from_date AND l.to_date LIMIT 1) lv,$lh lh
+      FROM users u LEFT JOIN attendance a ON a.user_id=u.id AND a.work_date=? WHERE u.role IN ($roles) AND u.active=1 AND (u.start_date IS NULL OR u.start_date<=?) AND (u.end_date IS NULL OR u.end_date>=?) ORDER BY u.name";
     $R=$lh==='NULL'?rows(q($sql,'ssss',$today,$today,$today,$today)):rows(q($sql,'sssss',$today,$today,$today,$today,$today));
     break;
   }catch(mysqli_sql_exception $x){}

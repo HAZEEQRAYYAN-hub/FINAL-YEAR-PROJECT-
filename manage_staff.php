@@ -61,8 +61,9 @@ if($msg)echo '<div class="msg">'.e($msg).'</div>';?>
 <div><label for="ed">End Date (Interns)</label><input id="ed" name="ed" type="date" value="<?=e($E['end_date']??'')?>"></div></div>
 <button class="btn"><?=$E?'Save changes':'Add'?></button> <?php if($E)echo '<a href="manage_staff.php" class="btn" style="text-decoration:none;display:inline-block;background:var(--soft);color:var(--tx);box-shadow:inset 0 0 0 1.5px var(--ln);margin-left:6px">Cancel</a>';?></form></div>
 
+<style>.stf th,.stf td{padding:11px 9px}.stf .btn.s{margin:0 6px 0 0}</style>
 <?php foreach([['Admin and Other Roles',array_filter($U,fn($x)=>$x['role']!=='staff'),'No other users.'],['Staff',array_filter($U,fn($x)=>$x['role']==='staff'),'No staff yet.']] as [$ttl,$list,$empty]){?>
-<div class="card"><h2><?=e($ttl)?></h2><div class="wrap"><table><tr><th>Name</th><th>Username</th><th>Type</th><th>Role</th><th>Card ID</th><th>Start</th><th>End</th><th>Status</th><th></th></tr>
+<div class="card"><h2><?=e($ttl)?></h2><div class="wrap"><table class="stf"><tr><th>Name</th><th>Username</th><th>Type</th><th>Role</th><th>Card ID</th><th>Start</th><th>End</th><th>Status</th><th></th></tr>
 <?php foreach($list as $u){[$l,$c]=st($u,$today);
  echo '<tr><td>'.e($u['name']).'</td><td>'.e($u['username']).'</td><td>'.e($u['staff_type']).'</td><td>'.e(ROLE_LABELS[$u['role']]??$u['role']).'</td><td>'.e($u['card_id']?:'-').'</td><td>'.e($u['start_date']?:'-').'</td><td>'.e($u['end_date']?:'-').'</td><td><span class="p '.$c.'">'.$l.'</span></td><td>';
  $lock=!is_full()&&in_array($u['role'],ADMIN_ROLES,true);   // HR / Manager cannot touch admin accounts

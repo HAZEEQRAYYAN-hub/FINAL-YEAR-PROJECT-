@@ -12,6 +12,7 @@ const ADMIN_TABS=['live'=>'Live Today','report'=>'Reports','leaves'=>'Leave Requ
 const ROLE_LABELS=['super_admin'=>'Super Admin','admin'=>'Admin','manager'=>'Manager','hr'=>'HR','staff'=>'Staff'];
 const ROLE_OPTS=['super_admin'=>'Super Admin','admin'=>'Admin','manager'=>'Manager','hr'=>'HR','staff'=>'Staff'];   // choices in the Role drop-down
 const ADMIN_ROLES=['super_admin','admin','manager','hr'];   // roles allowed into the admin pages
+const HIGH_ROLES=['manager','hr'];                         // high department: attendance is recorded for them too
 const FULL_ROLES=['super_admin','admin'];                    // roles with full rights (add/delete users, change roles, Settings)
 // ====================
 mysqli_report(MYSQLI_REPORT_ERROR|MYSQLI_REPORT_STRICT);
@@ -31,7 +32,7 @@ function is_full(){return !empty($_SESSION['u'])&&in_array($_SESSION['u']['role'
 function need($role){
   $r=$_SESSION['u']['role']??null;
   $ok=$r!==null&&($role==='admin'?in_array($r,ADMIN_ROLES,true):($role==='full'?in_array($r,FULL_ROLES,true):$r===$role));
-  if(!$ok){header('Location: index.php');exit;}
+  if(!$ok){header('Location: '.($r!==null&&in_array($r,ADMIN_ROLES,true)?'admin.php':'index.php'));exit;}   // logged-in admin roles without permission go back to the admin page, not the login page
 }
 function admin_tabs(){return ADMIN_TABS+(is_full()?['settings.php'=>'Settings']:[]);}
 function csrf(){if(empty($_SESSION['t']))$_SESSION['t']=bin2hex(random_bytes(16));return '<input type="hidden" name="t" value="'.$_SESSION['t'].'">';}
@@ -41,7 +42,7 @@ function pill($s){$c=preg_match('/On Time|Approved/',$s)?'ok':(preg_match('/Late
 
 function head($title,$base='',$tabs=[],$cur=''){global $refresh;
 $app=!empty($tabs);
-echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.e($title).'</title>'.$refresh.'<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"><style>';
+echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.e($title).'</title>'.$refresh.'<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css"><script defer src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script><style>';
 echo <<<'CSS'
 :root{--bg:#0b0d16;--card:#121521;--tx:#eceef6;--mut:#8f94ab;--pri:#9b51d8;--prx:#fff;--ln:#222639;--ok:#5fd39a;--warn:#f5a04b;--bad:#ff7d8d;--hd:#0e101b;--soft:#1d1830;--on:#1d1830;--inp:#0d101a;--stx:#a9aec4;--acc:#c78cf4;color-scheme:dark}
 [data-theme="light"]{--bg:#f5f0fc;--card:#fcfaff;--tx:#2a1f3d;--mut:#7b6f94;--pri:#8e5bd4;--prx:#fff;--ln:#e4d9f3;--ok:#1f7a4a;--warn:#b0600a;--bad:#c0304a;--hd:#ede4f8;--soft:#e6daf6;--on:#dccdf1;--inp:#fff;--stx:#5f5478;--acc:#7a3fc0;color-scheme:light}
@@ -81,7 +82,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px;font-weigh
 input,select,textarea{width:100%;padding:9px 12px;border:1px solid var(--ln);border-radius:10px;background:var(--inp);color:var(--tx);font:inherit}
 .btn{background:var(--pri);color:var(--prx);border:0;padding:9px 18px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;margin-top:12px}
 .btn:hover{filter:brightness(1.08)}
-.btn.s{padding:4px 12px;margin:0 4px 0 0;font-size:13px}
+.btn.s{padding:4px 12px;margin:0 12px 0 0;font-size:13px}
 .btn.x{background:transparent;color:var(--bad);box-shadow:inset 0 0 0 1.5px var(--bad)}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.row>div{flex:1;min-width:130px}
 .wrap{overflow-x:auto}
@@ -115,6 +116,18 @@ tbody tr:hover td,table tr:not(:first-child):hover td{background:var(--soft)}
 @keyframes pg{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--prx) 60%,transparent)}70%,100%{box-shadow:0 0 0 10px color-mix(in srgb,var(--prx) 0%,transparent)}}
 @media(prefers-reduced-motion:reduce){#last h2::before{animation:none}}
 
+/* date picker (shows dd/mm/yyyy) */
+.dt{padding-right:40px;cursor:text;background:var(--inp) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238f94ab' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E") no-repeat right 12px center/18px}
+.flatpickr-calendar{background:var(--card);color:var(--tx);border:1px solid var(--ln);box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.flatpickr-months .flatpickr-month,.flatpickr-current-month .flatpickr-monthDropdown-months,.flatpickr-current-month input.cur-year,span.flatpickr-weekday{color:var(--tx);fill:var(--tx);background:transparent}
+.flatpickr-monthDropdown-months option{background:var(--card);color:var(--tx)}
+.flatpickr-months .flatpickr-prev-month svg,.flatpickr-months .flatpickr-next-month svg{fill:var(--tx)}
+.flatpickr-day{color:var(--tx)}
+.flatpickr-day.prevMonthDay,.flatpickr-day.nextMonthDay{color:var(--mut)}
+.flatpickr-day:hover{background:var(--soft);border-color:var(--soft)}
+.flatpickr-day.today{border-color:var(--pri)}
+.flatpickr-day.selected,.flatpickr-day.selected:hover{background:var(--pri);border-color:var(--pri);color:#fff}
+.flatpickr-calendar.arrowTop:before,.flatpickr-calendar.arrowTop:after{border-bottom-color:var(--card)}
 @media(max-width:820px){
  body.app{display:block}
  .side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:12px}
@@ -131,11 +144,11 @@ if($app){
   echo '<aside class="side"><div class="brand">Attendance System</div><nav aria-label="Main">';
   foreach($tabs as $k=>$l)echo '<a href="'.(strpos($k,'.php')!==false?$k:$base.'?p='.$k).'"'.($k===$cur?' class="on"':'').'>'.e($l).($k==='leaves'&&$badge>0?' <span class="count">'.$badge.'</span>':'').'</a>';
   echo '</nav>';
-  if($u)echo '<div class="who"><div class="wr"><b>'.e($u['name']).'</b><button type="button" class="tgl" id="tgl"></button></div><a href="'.$out.'">Log out</a></div>';
+  if($u)echo '<div class="who"><div class="wr"><b>'.e($u['name']).' <span class="mut" style="font-weight:500">('.e(ROLE_LABELS[$u['role']]??$u['role']).')</span></b><button type="button" class="tgl" id="tgl"></button></div><a href="'.$out.'">Log out</a></div>';
   echo '</aside><main>';
 }else{
   echo '<header><b>Attendance System</b><button type="button" class="tgl" id="tgl"></button>';
-  if($u)echo '<span>'.e($u['name']).'</span><a href="'.$out.'">Log out</a>';
+  if($u)echo '<span>'.e($u['name']).' ('.e(ROLE_LABELS[$u['role']]??$u['role']).')</span><a href="'.$out.'">Log out</a>';
   echo '</header><main>';
 }
 echo <<<'JS'
@@ -148,6 +161,20 @@ b.innerHTML=l?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 lab();
 b.onclick=function(){var n=cur()==='light'?'dark':'light';document.documentElement.setAttribute('data-theme',n);try{localStorage.setItem('theme',n)}catch(e){}lab()};
 })();
+</script>
+<script>
+document.addEventListener('input',function(e){
+  var t=e.target;if(!t.classList||!t.classList.contains('dt'))return;
+  var d=t.value.replace(/\D/g,'').slice(0,8),o=d;
+  if(d.length>4)o=d.slice(0,2)+'/'+d.slice(2,4)+'/'+d.slice(4);else if(d.length>2)o=d.slice(0,2)+'/'+d.slice(2);
+  t.value=o;
+});
+document.addEventListener('DOMContentLoaded',function(){
+  if(window.flatpickr)document.querySelectorAll('input[type=date]').forEach(function(i){i.setAttribute('placeholder','dd/mm/yyyy');flatpickr(i,{altInput:true,altInputClass:'dt',altFormat:'d/m/Y',dateFormat:'Y-m-d',allowInput:true,disableMobile:true});});
+  document.querySelectorAll('.msg').forEach(function(m){
+    setTimeout(function(){m.style.transition='opacity .4s';m.style.opacity='0';setTimeout(function(){m.remove()},420)},3000);
+  });
+});
 </script>
 JS;
 }

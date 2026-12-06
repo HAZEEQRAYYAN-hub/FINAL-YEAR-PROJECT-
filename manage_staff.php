@@ -12,10 +12,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
       $sd=$dt($_POST['sd']??'');$ed=$dt($_POST['ed']??'');$card=trim($_POST['c']??'');
       if($nm==='')$msg='Enter the name';
       elseif($sd!==''&&$ed!==''&&$ed<$sd)$msg='End date is before the start date';
+      elseif($id&&$un==='')$msg='Enter the username';
+      elseif($id&&rows(q('SELECT id FROM users WHERE username=? AND id<>?','si',$un,$id)))$msg='That username is already taken';
       elseif($id&&!is_full()&&in_array(rows(q('SELECT role FROM users WHERE id=?','i',$id))[0]['role']??'staff',ADMIN_ROLES,true))$msg='Only Admin or Super Admin can change this account';
       elseif($id){
         $old=rows(q('SELECT card_id FROM users WHERE id=?','i',$id))[0]['card_id']??null;
-        q("UPDATE users SET name=?,role=?,staff_type=?,card_id=NULLIF(?,''),start_date=NULLIF(?,''),end_date=NULLIF(?,'') WHERE id=?",'ssssssi',$nm,$role,$ty,$card,$sd,$ed,$id);
+        q("UPDATE users SET username=?,name=?,role=?,staff_type=?,card_id=NULLIF(?,''),start_date=NULLIF(?,''),end_date=NULLIF(?,'') WHERE id=?",'sssssssi',$un,$nm,$role,$ty,$card,$sd,$ed,$id);
         if($card!==''&&$card!==(string)$old)q('INSERT INTO card_history(user_id,old_card,new_card,reason) VALUES(?,?,?,?)','isss',$id,$old,$card,$old===null?'New card':'Other');
         if($pw!==''){if(strlen($pw)<6)$msg='Password must be 6 or more characters';else q('UPDATE users SET password_hash=? WHERE id=?','si',password_hash($pw,PASSWORD_DEFAULT),$id);}
         $msg=$msg?:'Saved';
@@ -49,7 +51,7 @@ if($msg)echo '<div class="msg">'.e($msg).'</div>';?>
 <div class="card"><h2><?=$E?'Edit '.e($E['name']):'Add New Staff or Intern'?></h2>
 <form method="post"><?=csrf()?><input type="hidden" name="a" value="save"><input type="hidden" name="id" value="<?=$E?(int)$E['id']:0?>"><div class="row">
 <div><label for="n">Full Name</label><input id="n" name="n" required value="<?=e($E['name']??'')?>"></div>
-<div><label for="u">Username (Login)</label><input id="u" name="u" <?=$E?'readonly':'required'?> value="<?=e($E['username']??'')?>"></div>
+<div><label for="u">Username (Login)</label><input id="u" name="u" required value="<?=e($E['username']??'')?>"></div>
 <div><label for="pw"><?=$E?'New password (empty = keep)':'Password'?></label><input id="pw" name="pw" type="password" <?=$E?'':'required'?>></div>
 <div><label for="c">Card ID</label><input id="c" name="c" value="<?=e($E['card_id']??'')?>"></div></div>
 <div class="row">

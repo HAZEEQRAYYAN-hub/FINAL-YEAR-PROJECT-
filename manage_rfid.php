@@ -1,7 +1,7 @@
 <?php
 require 'config.php';need('admin');
 $now=date('Y-m-d H:i:s');$msg='';
-$WAIT=10;                                       // seconds the system waits for the new card to be tapped
+$WAIT=30;                                       // seconds the system waits for the new card to be tapped
 if(isset($_GET['status'])){                       // used by the page to wait for the tap
   header('Content-Type: application/json');header('Cache-Control: no-store');
   $w=rows(q('SELECT user_id,reason FROM pending_enroll WHERE id=1 AND expires_at>?','s',$now));
@@ -21,6 +21,34 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
     $sw=in_array($_POST['why']??'',['Damaged','Replaced'],true)?$_POST['why']:'Replaced';
     q("REPLACE INTO pending_enroll(id,user_id,reason,new_name,expires_at) VALUES(1,NULL,'Scan',?,?)",'ss',$sw,date('Y-m-d H:i:s',time()+20));
     $msg='Ready. Tap the old card on the reader within 20 seconds.';
+  }
+  elseif($a==='confirm'){                                           // step 2: admin edits name / username / Card ID, then saves or scans the NEW card
+    $H1=rows(q("SELECT p.user_id,p.reason,u.card_id FROM pending_enroll p JOIN users u ON u.id=p.user_id WHERE p.id=1 AND p.new_name='HOLD' AND p.expires_at>?",'s',$now))[0]??null;
+    $nn=trim($_POST['n']??'');$un2=trim($_POST['un']??'');$cid=trim($_POST['cid']??'');
+    $go=($_POST['go']??'')==='save'?'save':'card';
+    if(!$H1)$msg='Time is up. Press Scan old card again.';
+    elseif($nn==='')$msg='Enter the name';
+    elseif($un2==='')$msg='Enter the username';
+    elseif(rows(q('SELECT id FROM users WHERE username=? AND id<>?','si',$un2,$H1['user_id'])))$msg='That username is taken';
+    elseif($go==='save'&&$cid==='')$msg='Enter the Card ID';
+    elseif($go==='save'&&$cid!==(string)$H1['card_id']&&rows(q('SELECT id FROM users WHERE card_id=? AND id<>?','si',$cid,$H1['user_id'])))$msg='That Card ID is used by another person';
+    elseif($go==='save'&&$cid!==(string)$H1['card_id']&&rows(q('SELECT id FROM card_history WHERE old_card=?','s',$cid)))$msg='That Card ID was retired earlier';
+    else{
+      try{
+        q('UPDATE users SET name=?,username=? WHERE id=?','ssi',$nn,$un2,$H1['user_id']);
+        if($go==='save'){                                            // option A: save the typed changes, no new card needed
+          if($cid!==(string)$H1['card_id']){
+            q('UPDATE users SET card_id=? WHERE id=?','si',$cid,$H1['user_id']);
+            q('INSERT INTO card_history(user_id,old_card,new_card,reason) VALUES(?,?,?,?)','isss',$H1['user_id'],$H1['card_id'],$cid,$H1['reason']);
+          }
+          q('DELETE FROM pending_enroll WHERE id=1');
+          $msg='Saved. Name, username and Card ID are updated. No new card is waiting: to register a new card, press Scan old card again and choose Replace card.';
+        }else{                                                       // option B: save name + username, then scan the NEW card
+          q("UPDATE pending_enroll SET new_name=NULL,expires_at=? WHERE id=1",'s',date('Y-m-d H:i:s',time()+$WAIT));
+          $msg='Ready. Tap the NEW card on the reader within '.$WAIT.' seconds.';
+        }
+      }catch(mysqli_sql_exception $x){$msg='That username or Card ID already exists';}
+    }
   }
   elseif($a==='enroll'&&($_POST['id']??'')==='new'){               // brand-new person
     $nm=trim($_POST['n']??'');$ty=($_POST['ty']??'')==='Intern'?'Intern':'Staff';
@@ -51,6 +79,8 @@ $pend=rows(q('SELECT COALESCE(u.name,p.new_name) name,p.expires_at FROM pending_
 if(!$pend)unset($_SESSION['np']);
 $SCN=rows(q("SELECT expires_at FROM pending_enroll WHERE id=1 AND reason='Scan' AND expires_at>?",'s',$now))[0]??null;
 if($SCN)$pend=null;
+$HOLD=rows(q("SELECT p.expires_at,p.reason,u.name,u.username,u.card_id FROM pending_enroll p JOIN users u ON u.id=p.user_id WHERE p.id=1 AND p.new_name='HOLD' AND p.expires_at>?",'s',$now))[0]??null;
+if($HOLD)$pend=null;
 $hid0=(int)rows(q('SELECT COALESCE(MAX(id),0) m FROM card_history'))[0]['m'];
 head('Manage RFID','admin.php',ADMIN_TABS+['settings.php'=>'Settings'],'manage_rfid.php');
 if($msg)echo '<div class="msg">'.e($msg).'</div>';
@@ -72,6 +102,23 @@ const t=setInterval(async()=>{try{
   const r=await (await fetch('manage_rfid.php?status=1',{cache:'no-store'})).json();
   if(!r.scan){clearInterval(t);location.href='manage_rfid.php';}   // old card detected (next step) or time is up
 }catch(e){}},1500);
+</script></div>
+<?php }elseif($HOLD){?>
+<div class="card"><h2>Old card found</h2>
+<p style="font-size:18px;font-weight:600">This card belongs to <?=e($HOLD['name'])?> (card: <?=e($HOLD['card_id'])?>)</p>
+<p class="mut">Edit what you want to change. Time left: <b id="left"><?=max(0,strtotime($HOLD['expires_at'])-time())?></b> seconds</p>
+<form method="post" autocomplete="off"><?=csrf()?><input type="hidden" name="a" value="confirm">
+<div class="row">
+<div><label for="hn">Name</label><input id="hn" name="n" required value="<?=e($HOLD['name'])?>"></div>
+<div><label for="hu">Username (login)</label><input id="hu" name="un" required value="<?=e($HOLD['username'])?>"></div>
+<div><label for="hc">Card ID</label><input id="hc" name="cid" value="<?=e($HOLD['card_id'])?>"></div></div>
+<p class="mut" style="margin:10px 0 0"><b>Save changes</b> saves the name, username and the Card ID you typed (same physical card, or type the new Card ID by hand). <b>Replace card: scan new card</b> saves the name and username, then you tap a NEW card and its Card ID is set automatically (the Card ID box above is ignored). If the username changes, the person must log in with the new one.</p>
+<button class="btn" name="go" value="save">Save changes</button>
+<button class="btn" name="go" value="card">Replace card: scan new card</button></form>
+<form method="post" style="margin-top:8px"><?=csrf()?><input type="hidden" name="a" value="cancel"><button class="btn x">Cancel</button></form>
+<script>
+let left=<?=max(0,strtotime($HOLD['expires_at'])-time())?>;
+setInterval(()=>{left=Math.max(0,left-1);document.getElementById('left').textContent=left;if(left<=0)location.href='manage_rfid.php';},1000);
 </script></div>
 <?php }elseif($pend){?>
 <div class="card"><h2>Waiting for a card</h2>
@@ -123,7 +170,7 @@ window.addEventListener('load',()=>setTimeout(()=>{const f=document.getElementBy
 <p class="mut">Card lost, so it cannot be scanned? Choose the name instead.</p>
 <form method="post"><?=csrf()?><input type="hidden" name="a" value="enroll"><div class="row">
 <div><label for="ido">Full Name</label><select id="ido" name="id" required><?=$optsOld?></select></div>
-<div><label for="whyo">Reason</label><select id="whyo" name="why"><option>Damaged</option><option>Lost</option><option>Replaced</option></select></div></div>
+<div><label for="whyo">Reason</label><select id="whyo" name="why"><option>Lost</option></select></div></div>
 <button class="btn">Start</button></form></div>
 <?php }?>
 

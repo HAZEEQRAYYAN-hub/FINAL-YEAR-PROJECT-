@@ -29,7 +29,7 @@ $app=!empty($tabs);
 echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.e($title).'</title>'.$refresh.'<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"><style>';
 echo <<<'CSS'
 :root{--bg:#0b0d16;--card:#121521;--tx:#eceef6;--mut:#8f94ab;--pri:#9b51d8;--prx:#fff;--ln:#222639;--ok:#5fd39a;--warn:#f5a04b;--bad:#ff7d8d;--hd:#0e101b;--soft:#1d1830;--on:#1d1830;--inp:#0d101a;--stx:#a9aec4;--acc:#c78cf4;color-scheme:dark}
-[data-theme="light"]{--bg:#f4ead6;--card:#fcf6e9;--tx:#2b2233;--mut:#7d7385;--pri:#8a3fc4;--prx:#fff;--ln:#e3d5b6;--ok:#1f7a4a;--warn:#b0600a;--bad:#c0304a;--hd:#efe3c9;--soft:#ecdfc3;--on:#e3d1f2;--inp:#fffaf0;--stx:#65596b;--acc:#7a2fb5;color-scheme:light}
+[data-theme="light"]{--bg:#f4effc;--card:#fbf8ff;--tx:#2a2140;--mut:#7b7391;--pri:#8b5cd6;--prx:#fff;--ln:#e1d6f3;--ok:#1f7a4a;--warn:#b0600a;--bad:#c0304a;--hd:#ebe3f8;--soft:#e8defa;--on:#dccdf3;--inp:#fff;--stx:#5f5578;--acc:#6f3fb8;color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.5 "Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--tx)}
 a{color:inherit}
@@ -45,11 +45,12 @@ main{width:100%;max-width:1100px;margin:0 auto;padding:26px clamp(14px,3vw,36px)
 .side nav a:hover{background:var(--soft);color:var(--tx)}
 .side nav a.on{background:var(--on);color:var(--acc);border-left-color:var(--pri);font-weight:600}
 .count{background:var(--pri);color:#fff;border-radius:99px;font-size:12px;font-weight:700;padding:0 8px}
-.who{padding:12px;border-top:1px solid var(--ln);font-size:13px;display:flex;flex-direction:column;gap:2px}
+.who{padding:12px;border-top:1px solid var(--ln);font-size:13px;display:flex;flex-direction:column;gap:2px;margin-top:auto}
 .who b{color:var(--tx);font-size:14px;margin-bottom:8px;text-align:center}
 .who a{display:inline-block;text-align:center;color:var(--bad);border:1.5px solid currentColor;border-radius:10px;padding:6px 16px;font-weight:500;text-decoration:none}
 .who a:hover{background:var(--bad);color:#fff}
-.tgl{background:transparent;color:var(--stx);border:1.5px solid var(--ln);border-radius:10px;padding:6px 16px;font:inherit;font-weight:500;cursor:pointer}
+.ur{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}.ur b{flex:1;min-width:0;margin:0;font-size:14px;font-weight:500;line-height:38px;text-align:left;color:var(--tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ur .tgl{flex:none;width:38px;height:38px}.who a{font-size:14px}
+.tgl{background:transparent;color:var(--stx);border:1.5px solid var(--ln);border-radius:10px;width:38px;height:38px;padding:0;display:inline-grid;place-items:center;align-self:center;cursor:pointer}.tgl svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .side>.tgl{margin-top:auto;margin-bottom:14px}
 .tgl:hover{background:var(--soft);color:var(--tx)}
 header .tgl{margin:0}
@@ -71,6 +72,7 @@ input,select,textarea{width:100%;padding:9px 12px;border:1px solid var(--ln);bor
 .wrap{overflow-x:auto}
 form.i{display:inline}
 .msg{background:var(--soft);color:var(--tx);border-left:4px solid var(--pri);padding:11px 16px;border-radius:10px;margin-bottom:14px;font-weight:500}
+.msg{display:flex;align-items:center;gap:12px;transition:opacity .4s}.msg.hide{opacity:0}.msg .cl{margin-left:auto;background:none;border:0;color:var(--mut);font:inherit;font-size:20px;line-height:1;cursor:pointer;padding:0 4px}.msg .cl:hover{color:var(--tx)}
 
 /* tables */
 table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
@@ -114,7 +116,7 @@ if($app){
   echo '<aside class="side"><div class="brand">Attendance System</div><nav aria-label="Main">';
   foreach($tabs as $k=>$l)echo '<a href="'.(strpos($k,'.php')!==false?$k:$base.'?p='.$k).'"'.($k===$cur?' class="on"':'').'>'.e($l).($k==='leaves'&&$badge>0?' <span class="count">'.$badge.'</span>':'').'</a>';
   echo '</nav>';
-  if($u)echo '<button type="button" class="tgl" id="tgl"></button><div class="who"><b>'.e($u['name']).'</b><a href="index.php?out=1">Log out</a></div>';
+  if($u)echo '<div class="who"><div class="ur"><b>'.e($u['name']).'</b><button type="button" class="tgl" id="tgl"></button></div><a href="index.php?out=1">Log out</a></div>';
   echo '</aside><main>';
 }else{
   echo '<header><b>Attendance System</b><button type="button" class="tgl" id="tgl"></button>';
@@ -125,10 +127,18 @@ echo <<<'JS'
 <script>
 (function(){var b=document.getElementById('tgl');if(!b)return;
 function cur(){return document.documentElement.getAttribute('data-theme')==='light'?'light':'dark'}
-function lab(){b.textContent=cur()==='light'?'Dark mode':'Light mode'}
+var MOON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',SUN='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+function lab(){var l=cur()==='light';b.innerHTML=l?MOON:SUN;var t=l?'Switch to dark mode':'Switch to light mode';b.title=t;b.setAttribute('aria-label',t)}
 lab();
 b.onclick=function(){var n=cur()==='light'?'dark':'light';document.documentElement.setAttribute('data-theme',n);try{localStorage.setItem('theme',n)}catch(e){}lab()};
 })();
+document.addEventListener('DOMContentLoaded',function(){
+  document.querySelectorAll('.msg').forEach(function(m){
+    function close(){m.classList.add('hide');setTimeout(function(){m.remove()},400)}
+    var x=document.createElement('button');x.type='button';x.className='cl';x.setAttribute('aria-label','Close');x.textContent='\u00d7';x.onclick=close;m.appendChild(x);
+    setTimeout(close,4000);
+  });
+});
 </script>
 JS;
 }

@@ -2,6 +2,7 @@
 require 'config.php';need('staff');
 $me=$_SESSION['u'];$p=$_GET['p']??'apply';$msg='';
 $LT=rows(q('SELECT code,name FROM leave_types WHERE active=1 ORDER BY sort,code'));$codes=array_column($LT,'code');
+if(isset($_GET['lt'])){session_write_close();header('Content-Type: application/json');header('Cache-Control: no-store');echo json_encode($LT);exit;}   // live list of leave types
 if($_SERVER['REQUEST_METHOD']==='POST'){chk();
   $ty=$_POST['ty']??'';$f=$_POST['f']??'';$t=$_POST['to']??'';
   $half=in_array($_POST['du']??'',['AM','PM'],true)?$_POST['du']:'';
@@ -17,6 +18,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
     }catch(mysqli_sql_exception $x){$msg='Could not save. Ask the admin to run update6.sql.';}
   }
 }
+if($_SERVER['REQUEST_METHOD']==='POST'&&(strpos($msg,'Leave submitted')===0||strpos($msg,'Half-day leave submitted')===0)){$_SESSION['flash']=$msg;header('Location: staff.php?p=apply');exit;}   // Refresh must not submit the leave twice
+if(!empty($_SESSION['flash'])){$msg=$_SESSION['flash'];unset($_SESSION['flash']);}
 head('Staff','staff.php',['apply'=>'Apply for Leave','mine'=>'My Records'],$p);
 if($msg)echo '<div class="msg">'.e($msg).'</div>';
 if($p==='apply'){?>
@@ -30,6 +33,15 @@ if($p==='apply'){?>
 <div id="tw"><label for="to">To</label><input id="to" type="date" name="to" value="<?=date('Y-m-d')?>" required></div></div>
 <label for="r">Reason</label><textarea id="r" name="r" rows="3" maxlength="200"></textarea>
 <button class="btn">Submit Leave</button></form></div>
+<script>
+(function(){var s=document.getElementById('ty'),last=JSON.stringify(<?=json_encode($LT)?>);
+setInterval(async function(){try{
+  var r=await fetch('staff.php?lt=1',{cache:'no-store'});var t=await r.json(),j=JSON.stringify(t);
+  if(j===last)return;last=j;var v=s.value;s.innerHTML='';
+  t.forEach(function(x){var o=document.createElement('option');o.value=x.code;o.textContent=x.code+' ('+x.name+')';s.appendChild(o)});
+  if(t.some(function(x){return x.code===v}))s.value=v;
+}catch(e){}},3000);})();
+</script>
 <?php }else{
  $L=rows(q('SELECT * FROM leave_requests WHERE user_id=? ORDER BY id DESC','i',$me['id']));
  $A=rows(q('SELECT * FROM attendance WHERE user_id=? AND work_date>=? ORDER BY work_date DESC','is',$me['id'],date('Y-m-01')));

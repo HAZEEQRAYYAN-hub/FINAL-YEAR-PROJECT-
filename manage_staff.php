@@ -7,11 +7,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
   try{
     if($a==='save'){
       $un=trim($_POST['u']??'');$nm=trim($_POST['n']??'');$pw=$_POST['pw']??'';
-      $role=($_POST['r']??'')==='admin'?'admin':'staff';
+      $role=in_array($_POST['r']??'',array_keys(ROLE_LABELS),true)?$_POST['r']:'staff';if(!is_full())$role='staff';   // only Admin / Super Admin can give a panel role
       $ty=($_POST['ty']??'')==='Intern'?'Intern':'Staff';
       $sd=$dt($_POST['sd']??'');$ed=$dt($_POST['ed']??'');$card=trim($_POST['c']??'');
       if($nm==='')$msg='Enter the name';
       elseif($sd!==''&&$ed!==''&&$ed<$sd)$msg='End date is before the start date';
+      elseif($id&&!is_full()&&in_array(rows(q('SELECT role FROM users WHERE id=?','i',$id))[0]['role']??'staff',ADMIN_ROLES,true))$msg='Only Admin or Super Admin can change this account';
       elseif($id){
         $old=rows(q('SELECT card_id FROM users WHERE id=?','i',$id))[0]['card_id']??null;
         q("UPDATE users SET name=?,role=?,staff_type=?,card_id=NULLIF(?,''),start_date=NULLIF(?,''),end_date=NULLIF(?,'') WHERE id=?",'ssssssi',$nm,$role,$ty,$card,$sd,$ed,$id);
@@ -25,21 +26,23 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
       }
     }
     if($a==='toggle'&&$id!==$me){
-      $U=rows(q('SELECT active FROM users WHERE id=?','i',$id))[0]??null;
-      if($U&&$U['active']){q('UPDATE users SET active=0,end_date=COALESCE(end_date,?) WHERE id=?','si',$today,$id);$msg='Deactivated. This person can no longer clock in or log in.';}
+      $U=rows(q('SELECT active,role FROM users WHERE id=?','i',$id))[0]??null;
+      if($U&&!is_full()&&in_array($U['role'],ADMIN_ROLES,true)){$msg='Only Admin or Super Admin can change this account';}
+      elseif($U&&$U['active']){q('UPDATE users SET active=0,end_date=COALESCE(end_date,?) WHERE id=?','si',$today,$id);$msg='Deactivated. This person can no longer clock in or log in.';}
       elseif($U){q('UPDATE users SET active=1,end_date=IF(end_date<?,NULL,end_date) WHERE id=?','si',$today,$id);$msg='Activated';}
     }
-    if($a==='delete'&&$id!==$me){
+    if($a==='delete'&&!is_full())$msg='Only Admin or Super Admin can delete users';
+    elseif($a==='delete'&&$id!==$me){
       q('DELETE FROM leave_requests WHERE user_id=?','i',$id);q('DELETE FROM users WHERE id=?','i',$id);$msg='User deleted (attendance records are kept)';
     }
   }catch(mysqli_sql_exception $x){$msg='That username or Card ID already exists';}
-  if($a==='save'&&($msg==='Saved'||strncmp($msg,'Added ',6)===0)){$_SESSION['flash']=$msg;header('Location: manage_staff.php');exit;}   // back to a clean Add form
+  if(($a==='save'&&($msg==='Saved'||strncmp($msg,'Added ',6)===0))||$a==='toggle'||$a==='delete'){$_SESSION['flash']=$msg;header('Location: manage_staff.php');exit;}   // back to a clean Add form
 }
 if(!empty($_SESSION['flash'])){$msg=$_SESSION['flash'];unset($_SESSION['flash']);}
 $E=isset($_GET['edit'])?(rows(q('SELECT * FROM users WHERE id=?','i',(int)$_GET['edit']))[0]??null):null;
 $U=rows(q('SELECT * FROM users ORDER BY role,name'));
 function st($u,$t){if(!$u['active'])return ['Inactive','bad'];if($u['start_date']&&$u['start_date']>$t)return ['Not started','warn'];if($u['end_date']&&$u['end_date']<$t)return ['Ended','mut'];return ['Active','ok'];}
-head('Manage staff','admin.php',ADMIN_TABS+['settings.php'=>'Settings'],'manage_staff.php');
+head('Manage staff','admin.php',admin_tabs(),'manage_staff.php');
 if($msg)echo '<div class="msg">'.e($msg).'</div>';?>
 <div class="card"><h2><?=$E?'Edit '.e($E['name']):'Add New Staff or Intern'?></h2>
 <form method="post"><?=csrf()?><input type="hidden" name="a" value="save"><input type="hidden" name="id" value="<?=$E?(int)$E['id']:0?>"><div class="row">
@@ -49,18 +52,19 @@ if($msg)echo '<div class="msg">'.e($msg).'</div>';?>
 <div><label for="c">Card ID</label><input id="c" name="c" value="<?=e($E['card_id']??'')?>"></div></div>
 <div class="row">
 <div><label for="ty">Type</label><select id="ty" name="ty"><?php foreach(['Staff','Intern'] as $o)echo '<option'.(($E['staff_type']??'Staff')===$o?' selected':'').'>'.$o.'</option>';?></select></div>
-<div><label for="r">Role</label><select id="r" name="r"><?php foreach(['staff'=>'Staff (normal login)','admin'=>'Admin'] as $k=>$o)echo '<option value="'.$k.'"'.(($E['role']??'staff')===$k?' selected':'').'>'.$o.'</option>';?></select></div>
+<div><label for="r">Role</label><select id="r" name="r"><?php foreach((is_full()?ROLE_OPTS:['staff'=>ROLE_OPTS['staff']]) as $k=>$o)echo '<option value="'.$k.'"'.(($E['role']??'staff')===$k?' selected':'').'>'.$o.'</option>';?></select></div>
 <div><label for="sd">Start Date</label><input id="sd" name="sd" type="date" value="<?=e($E['start_date']??'')?>"></div>
 <div><label for="ed">End Date (Interns)</label><input id="ed" name="ed" type="date" value="<?=e($E['end_date']??'')?>"></div></div>
 <button class="btn"><?=$E?'Save changes':'Add'?></button> <?php if($E)echo '<a href="manage_staff.php" class="btn" style="text-decoration:none;display:inline-block;background:var(--soft);color:var(--tx);box-shadow:inset 0 0 0 1.5px var(--ln);margin-left:6px">Cancel</a>';?></form></div>
 
 <div class="card"><h2>Users/Staff</h2><div class="wrap"><table><tr><th>Name</th><th>Username</th><th>Type</th><th>Role</th><th>Card ID</th><th>Start</th><th>End</th><th>Status</th><th></th></tr>
 <?php foreach($U as $u){[$l,$c]=st($u,$today);
- echo '<tr><td>'.e($u['name']).'</td><td>'.e($u['username']).'</td><td>'.e($u['staff_type']).'</td><td>'.e($u['role']).'</td><td>'.e($u['card_id']?:'-').'</td><td>'.e($u['start_date']?:'-').'</td><td>'.e($u['end_date']?:'-').'</td><td><span class="p '.$c.'">'.$l.'</span></td><td>';
- echo '<a class="btn s" style="text-decoration:none;display:inline-block" href="?edit='.$u['id'].'">Edit</a>';
- if((int)$u['id']!==$me){
+ echo '<tr><td>'.e($u['name']).'</td><td>'.e($u['username']).'</td><td>'.e($u['staff_type']).'</td><td>'.e(ROLE_LABELS[$u['role']]??$u['role']).'</td><td>'.e($u['card_id']?:'-').'</td><td>'.e($u['start_date']?:'-').'</td><td>'.e($u['end_date']?:'-').'</td><td><span class="p '.$c.'">'.$l.'</span></td><td>';
+ $lock=!is_full()&&in_array($u['role'],ADMIN_ROLES,true);   // HR / Manager cannot touch admin accounts
+ if(!$lock)echo '<a class="btn s" style="text-decoration:none;display:inline-block" href="?edit='.$u['id'].'">Edit</a>';
+ if(!$lock&&(int)$u['id']!==$me){
   echo '<form class="i" method="post">'.csrf().'<input type="hidden" name="a" value="toggle"><input type="hidden" name="id" value="'.$u['id'].'"><button class="btn s">'.($u['active']?'Deactivate':'Activate').'</button></form>';
-  echo '<form class="i" method="post" onsubmit="return confirm(&quot;Delete this person and their leave requests? Attendance records are kept.&quot;)">'.csrf().'<input type="hidden" name="a" value="delete"><input type="hidden" name="id" value="'.$u['id'].'"><button class="btn s x">Delete</button></form>';
+  if(is_full())echo '<form class="i" method="post" onsubmit="return confirm(&quot;Delete this person and their leave requests? Attendance records are kept.&quot;)">'.csrf().'<input type="hidden" name="a" value="delete"><input type="hidden" name="id" value="'.$u['id'].'"><button class="btn s x">Delete</button></form>';
  }
  echo '</td></tr>';}?></table></div></div>
 <?php foot();

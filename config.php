@@ -6,10 +6,23 @@ const WORK_START='09:00', WORK_END='17:00';
 const OFFICE_CLOSE='18:00';                // no taps accepted from this time
 const LATE_GRACE=0, EARLIEST='06:00', MIN_GAP=1;   // minutes / time
 date_default_timezone_set('Asia/Kuala_Lumpur');
+// Roles. Admin and Super Admin can do everything; HR and Manager use the admin panel but cannot delete users, change admin accounts or open Settings.
+const ROLE_LABELS=['staff'=>'Staff','hr'=>'HR','admin'=>'Admin','manager'=>'Manager','super_admin'=>'Super Admin'];
+const ROLE_OPTS=['staff'=>'Staff (Normal Login)','hr'=>'HR (Human Resources)','admin'=>'Admin','manager'=>'Manager','super_admin'=>'Super Admin (Boss / Owner)'];
+const ADMIN_ROLES=['admin','super_admin','hr','manager'];
+const FULL_ROLES=['admin','super_admin'];
 const ADMIN_TABS=['live'=>'Live Today','report'=>'Reports','leaves'=>'Leave Requests','manage_staff.php'=>'Manage Staff','manage_rfid.php'=>'Manage RFID'];
 // ====================
 mysqli_report(MYSQLI_REPORT_ERROR|MYSQLI_REPORT_STRICT);
-session_start();
+// Login sessions: kept in our own folder (phpMyAdmin etc. cannot delete them), valid 8 hours of inactivity,
+// and admin and staff use separate sessions so both can be open in one browser.
+$sp=__DIR__.'/sessions';
+if(!is_dir($sp)){@mkdir($sp,0700,true);@file_put_contents($sp.'/.htaccess',"Require all denied\n");}
+if(is_dir($sp)&&is_writable($sp))session_save_path($sp);
+ini_set('session.gc_maxlifetime','28800');
+session_name(strcasecmp(basename($_SERVER['SCRIPT_NAME']??''),'staff.php')===0?'ATTSTAFF':'ATTADMIN');
+session_set_cookie_params(['lifetime'=>0,'path'=>'/','httponly'=>true,'samesite'=>'Lax']);
+if(strcasecmp(basename($_SERVER['SCRIPT_NAME']??''),'tap.php')!==0)session_start();   // card taps do not need a session
 $db=new mysqli(DB_HOST,DB_USER,DB_PASS,DB_NAME); $db->set_charset('utf8mb4');
 $refresh='';
 
@@ -18,7 +31,11 @@ function rows($s){return $s->get_result()->fetch_all(MYSQLI_ASSOC);}
 function e($v){return htmlspecialchars((string)$v,ENT_QUOTES);}
 function mins($t){[$h,$m]=explode(':',$t);return $h*60+$m;}
 function wd($a,$b){$n=0;for($d=strtotime($a);$d<=strtotime($b);$d+=86400)if(date('N',$d)<6)$n++;return $n;}
-function need($role){if(empty($_SESSION['u'])||$_SESSION['u']['role']!==$role){header('Location: index.php');exit;}}
+function is_full(){return in_array($_SESSION['u']['role']??'',FULL_ROLES,true);}
+function admin_tabs(){return is_full()?ADMIN_TABS+['settings.php'=>'Settings']:ADMIN_TABS;}
+function need($role){$r=$_SESSION['u']['role']??'';
+  $ok=$role==='admin'?in_array($r,ADMIN_ROLES,true):($role==='full'?in_array($r,FULL_ROLES,true):$r===$role);
+  if(!$ok){header('Location: '.($role==='full'&&in_array($r,ADMIN_ROLES,true)?'admin.php':'index.php'));exit;}}
 function csrf(){if(empty($_SESSION['t']))$_SESSION['t']=bin2hex(random_bytes(16));return '<input type="hidden" name="t" value="'.$_SESSION['t'].'">';}
 function chk(){if(!hash_equals($_SESSION['t']??'',$_POST['t']??''))die('Bad request');}
 function is_current($u,$d){return !empty($u['active'])&&(empty($u['start_date'])||$u['start_date']<=$d)&&(empty($u['end_date'])||$u['end_date']>=$d);}
@@ -112,15 +129,15 @@ echo '</style><script>try{var t=localStorage.getItem("theme");if(t==="light"||t=
 $u=$_SESSION['u']??null;
 if($app){
   $badge=0;
-  if($u&&$u['role']==='admin'){try{$badge=(int)rows(q("SELECT COUNT(*) c FROM leave_requests WHERE status='Pending'"))[0]['c'];}catch(Throwable $x){}}
+  if($u&&in_array($u['role'],ADMIN_ROLES,true)){try{$badge=(int)rows(q("SELECT COUNT(*) c FROM leave_requests WHERE status='Pending'"))[0]['c'];}catch(Throwable $x){}}
   echo '<aside class="side"><div class="brand">Attendance System</div><nav aria-label="Main">';
   foreach($tabs as $k=>$l)echo '<a href="'.(strpos($k,'.php')!==false?$k:$base.'?p='.$k).'"'.($k===$cur?' class="on"':'').'>'.e($l).($k==='leaves'&&$badge>0?' <span class="count">'.$badge.'</span>':'').'</a>';
   echo '</nav>';
-  if($u)echo '<div class="who"><div class="ur"><b>'.e($u['name']).'</b><button type="button" class="tgl" id="tgl"></button></div><a href="index.php?out=1">Log out</a></div>';
+  if($u)echo '<div class="who"><div class="ur"><b>'.e($u['name']).'</b><button type="button" class="tgl" id="tgl"></button></div><a href="index.php?out='.($u['role']==='staff'?'staff':'admin').'">Log out</a></div>';
   echo '</aside><main>';
 }else{
   echo '<header><b>Attendance System</b><button type="button" class="tgl" id="tgl"></button>';
-  if($u)echo '<span>'.e($u['name']).'</span><a href="index.php?out=1">Log out</a>';
+  if($u)echo '<span>'.e($u['name']).'</span><a href="index.php?out='.($u['role']==='staff'?'staff':'admin').'">Log out</a>';
   echo '</header><main>';
 }
 echo <<<'JS'

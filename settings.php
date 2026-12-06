@@ -1,5 +1,5 @@
 <?php
-require 'config.php';need('admin');
+require 'config.php';need('full');
 $msg='';
 $D=['clock_in_from'=>EARLIEST,'work_start'=>WORK_START,'grace'=>(string)LATE_GRACE,'clock_out_from'=>WORK_END,'work_end'=>WORK_END,'office_close'=>OFFICE_CLOSE,'break_from'=>'13:00','break_to'=>'14:00','full_day_hours'=>'7','half_day_hours'=>'3'];
 $ready=true;
@@ -32,7 +32,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
     }
   }
 }
-head('Settings','admin.php',ADMIN_TABS+['settings.php'=>'Settings'],'settings.php');
+head('Settings','admin.php',admin_tabs(),'settings.php');
 if($msg)echo '<div class="msg">'.e($msg).'</div>';
 if(!$ready)echo '<div class="msg">The settings table is missing. Run update5.sql in phpMyAdmin.</div>';?>
 <div class="card"><h2>Office Times</h2>

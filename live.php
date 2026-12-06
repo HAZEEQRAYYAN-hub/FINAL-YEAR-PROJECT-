@@ -1,7 +1,7 @@
 <?php
 // JSON feed for the admin "Live today" page (refreshed every 2 seconds)
 require 'config.php';
-if(empty($_SESSION['u'])||$_SESSION['u']['role']!=='admin'){http_response_code(401);echo '{"error":"login"}';exit;}
+if(empty($_SESSION['u'])||!in_array($_SESSION['u']['role'],ADMIN_ROLES,true)){http_response_code(401);echo '{"error":"login"}';exit;}
 session_write_close();
 header('Content-Type: application/json');
 header('Cache-Control: no-store');

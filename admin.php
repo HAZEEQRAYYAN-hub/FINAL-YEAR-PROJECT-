@@ -14,13 +14,15 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
     }catch(mysqli_sql_exception $x){$msg='That code already exists';}
   }
   if($a==='lt_toggle'){q('UPDATE leave_types SET active=1-active WHERE code=?','s',(string)($_POST['code']??''));$msg='Leave type updated';}
-  if($a==='delete'){
+  if($a==='delete'&&!is_full())$msg='Only Admin or Super Admin can delete users';
+  elseif($a==='delete'){
     $id=(int)($_POST['id']??0);
     if($id===(int)$_SESSION['u']['id'])$msg='You cannot delete your own account';
     elseif(!rows(q('SELECT id FROM users WHERE id=?','i',$id)))$msg='User not found';
     else{q('DELETE FROM leave_requests WHERE user_id=?','i',$id);q('DELETE FROM users WHERE id=?','i',$id);$msg='User deleted';}
   }
-  if($a==='user'){
+  if($a==='user'&&!is_full())$msg='Only Admin or Super Admin can add users';
+  elseif($a==='user'){
     $u=trim($_POST['u']);$n=trim($_POST['n']);$pw=$_POST['pw'];
     if($u===''||$n===''||strlen($pw)<6)$msg='Enter username, name and a password of 6 or more characters';
     else try{
@@ -30,7 +32,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
     }catch(mysqli_sql_exception $x){$msg='That Card ID is already used by another user';}
   }
 }
-head('Admin','admin.php',ADMIN_TABS+['settings.php'=>'Settings'],$p);
+if($_SERVER['REQUEST_METHOD']==='POST'){$_SESSION['flash']=$msg;header('Location: '.$_SERVER['REQUEST_URI']);exit;}   // reload as a normal page, so Refresh does not re-send the form
+if(!empty($_SESSION['flash'])){$msg=$_SESSION['flash'];unset($_SESSION['flash']);}
+head('Admin','admin.php',admin_tabs(),$p);
 if($msg)echo '<div class="msg">'.e($msg).'</div>';
 
 if($p==='live'){?>
@@ -101,11 +105,11 @@ if($p==='report'){
   $LT=[];foreach(rows(q('SELECT code,name,active FROM leave_types ORDER BY sort,code')) as $t)$LT[$t['code']]=$t;
   $cols=[];foreach($LT as $c=>$t){$used=false;foreach($L as $lu)if(($lu[$c]??0)>0)$used=true;if($t['active']||$used)$cols[]=$c;}
   ?>
-<style>main{max-width:none}.rep-f{margin-bottom:26px}.rep-f .btn{margin-top:0}.rep{table-layout:auto;width:100%}.rep th,.rep td{padding:8px 4px;font-size:12.5px;text-align:center;white-space:normal;line-height:1.25}.rep th:first-child,.rep td:first-child{text-align:left;padding-left:12px;white-space:nowrap}.rep td{white-space:nowrap}</style>
+<style>main{max-width:none}.rep-f{margin-bottom:26px}.rep-f .btn{margin-top:0;white-space:nowrap}.rep-f .bt{flex:none;display:flex;gap:8px;flex-wrap:nowrap}.rep{table-layout:auto;width:100%}.rep th,.rep td{padding:8px 4px;font-size:12.5px;text-align:center;white-space:normal;line-height:1.25}.rep th:first-child,.rep td:first-child{text-align:left;padding-left:12px;white-space:nowrap}.rep td{white-space:nowrap}@media print{@page{size:landscape;margin:8mm}main{padding:0;max-width:none}.card{border:0;padding:0}.wrap{overflow:visible}.rep{width:100%}.rep th,.rep td{font-size:10px;padding:5px 2px}.rep th:first-child,.rep td:first-child{padding-left:4px}.rep td{white-space:nowrap}}</style>
 <div class="card"><h2>Reports</h2><form class="row noprint rep-f" method="get" action="admin.php"><input type="hidden" name="p" value="report">
 <div><label for="t">Period</label><select id="t" name="t" onchange="this.form.submit()"><?php foreach(['daily'=>'Daily','weekly'=>'Weekly (Mon to Sun)','monthly'=>'Monthly'] as $k=>$v)echo '<option value="'.$k.'"'.($k===$per?' selected':'').'>'.$v.'</option>';?></select></div>
 <div><label for="d">Date</label><input id="d" type="date" name="d" value="<?=e($ref)?>" onchange="this.form.submit()"></div>
-<div><button class="btn" type="submit">Generate</button> <button class="btn" type="button" onclick="window.print()">Print</button></div></form>
+<div class="bt"><button class="btn" type="submit">Generate</button><button class="btn" type="button" onclick="window.print()">Print</button></div></form>
 <div class="wrap"><table class="rep"><tr><th>Name</th><th>Present</th><th>Late</th><th>Early leave</th><th>Hours</th><th>Avg/day</th><th>Overtime</th><th>Full days</th><th>Half days</th><th>Under half</th><th>No clock out</th><?php foreach($cols as $c)echo '<th title="'.e($LT[$c]['name']).'">'.e($c).'</th>';?><th>Pending leave</th><th>Absent</th></tr>
 <?php foreach($S as $s){$i=$s['id'];$s0=max($from,$s['start_date']?:$from);$s1=min($end,$s['end_date']?:$end);
  $ab=0;if($s0<=$s1)foreach(wdl($s0,$s1) as $dd){if(empty($AD[$i][$dd]))$ab+=max(0,1-($LD[$i][$dd]??0));}
@@ -124,7 +128,8 @@ if(!$R)echo '<tr><td colspan="8" class="mut">No leave requests yet.</td></tr>';?
 <?php $LT=rows(q('SELECT * FROM leave_types ORDER BY sort,code'));?>
 <div class="card"><h2>Leave Types</h2>
 <div class="wrap"><table><tr><th>Code</th><th>Name</th><th>Status</th><th></th></tr>
-<?php foreach($LT as $t)echo '<tr><td>'.e($t['code']).'</td><td>'.e($t['name']).'</td><td>'.($t['active']?'<span class="p ok">Available</span>':'<span class="p mut">Hidden</span>').'</td><td><form class="i" method="post">'.csrf().'<input type="hidden" name="a" value="lt_toggle"><input type="hidden" name="code" value="'.e($t['code']).'"><button class="btn s">'.($t['active']?'Hide':'Show').'</button></form></td></tr>';?></table></div>
+<?php foreach($LT as $t)echo '<tr><td>'.e($t['code']).'</td><td>'.e($t['name']).'</td><td>'.($t['active']?'<span class="p ok">Available</span>':'<span class="p mut">Hidden</span>').'</td><td><form class="i" method="post">'.csrf().'<input type="hidden" name="a" value="lt_toggle"><input type="hidden" name="code" value="'.e($t['code']).'"><button class="btn s">'.($t['active']?'Hide':'Show').'</button></form></td></tr>';?></table></div></div>
+<div class="card"><h2>Add Leave Type</h2>
 <form method="post"><?=csrf()?><input type="hidden" name="a" value="lt_add"><div class="row">
 <div><label for="lc">Code (for example SL)</label><input id="lc" name="code" maxlength="10" required></div>
 <div><label for="ln">Name</label><input id="ln" name="lname" required></div></div>
@@ -142,7 +147,7 @@ if($p==='staff'){
 <button class="btn">Save user</button></form></div>
 <div class="card"><h2>Users</h2><div class="wrap"><table><tr><th>Username</th><th>Name</th><th>Role</th><th>Card ID</th><th></th></tr>
 <?php $cf='return confirm(&quot;Delete this user and their leave requests? Attendance records are kept.&quot;)';
-foreach($U as $u){echo '<tr><td>'.e($u['username']).'</td><td>'.e($u['name']).'</td><td>'.e($u['role']).'</td><td>'.e($u['card_id']?:'-').'</td><td>';
+foreach($U as $u){echo '<tr><td>'.e($u['username']).'</td><td>'.e($u['name']).'</td><td>'.e(ROLE_LABELS[$u['role']]??$u['role']).'</td><td>'.e($u['card_id']?:'-').'</td><td>';
  if((int)$u['id']!==(int)$_SESSION['u']['id'])echo '<form class="i" method="post" onsubmit="'.$cf.'">'.csrf().'<input type="hidden" name="a" value="delete"><input type="hidden" name="id" value="'.$u['id'].'"><button class="btn s x">Delete</button></form>';
  echo '</td></tr>';}?></table></div></div>
 <?php }

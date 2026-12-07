@@ -38,7 +38,7 @@ function leave_post($me,$LT,$applyUrl,$mineUrl){   // handles Apply and Cancel; 
     try{
       q("INSERT INTO leave_requests(user_id,type,from_date,to_date,days,reason,half,doc_name,doc_orig) VALUES(?,?,?,?,?,?,NULLIF(?,''),?,?)",'isssdssss',$me['id'],$ty,$f,$t,$days,substr(trim($_POST['r']??''),0,200),$half,$dc[0]??null,$dc[1]??null);
       $msg=($half?'Half-day leave submitted ('.($half==='AM'?'morning off':'afternoon off').')':"Leave submitted ($d working days)").($dc?' with document':'');
-    }catch(mysqli_sql_exception $x){if($dc)@unlink(doc_dir().'/'.$dc[0]);$msg='Could not save. Ask the admin to run update7.sql.';}
+    }catch(mysqli_sql_exception $x){if($dc)@unlink(doc_dir().'/'.$dc[0]);$msg='Could not save. Ask the admin to run update7.sql.';}catch(Throwable $x){if($dc)@unlink(doc_dir().'/'.$dc[0]);$msg='Could not save: '.$x->getMessage();}
    }
   }
  }
@@ -46,7 +46,7 @@ function leave_post($me,$LT,$applyUrl,$mineUrl){   // handles Apply and Cancel; 
  return $msg;
 }
 function leave_form($LT,$role,$ltUrl=''){?>
-<div class="card"><h2>Apply for Leave</h2>
+<div class="card"><h2>Apply for Leave</h2><p class="mut" style="margin:-6px 0 4px;font-size:13px">Your request is approved by: <b><?=e(approver_text($role))?></b></p><form method="post" enctype="multipart/form-data"><?=csrf()?>
 <label for="ty">Type</label><select id="ty" name="ty"><?php foreach($LT as $t)echo '<option value="'.e($t['code']).'">'.e($t['code'].' ('.$t['name'].')').'</option>';?></select>
 <label for="du">Duration</label><select id="du" name="du" onchange="document.getElementById('tw').style.display=this.value==='full'?'block':'none'">
 <option value="full">Full day(s)</option>
@@ -116,6 +116,6 @@ setInterval(async function(){try{
 function leave_table($uid){
  $L=rows(q('SELECT * FROM leave_requests WHERE user_id=? ORDER BY id DESC','i',$uid));?>
 <div class="card"><h2>My Leave</h2><div class="wrap"><table><tr><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Document</th><th>Status</th><th>Remark</th><th></th></tr>
-<?php foreach($L as $l){echo '<tr><td>'.e($l['type']).'</td><td>'.$l['from_date'].'</td><td>'.$l['to_date'].'</td><td>'.e($l['days']+0).(!empty($l['half'])?' ('.($l['half']==='AM'?'morning off':'afternoon off').')':'').'</td><td>'.(!empty($l['doc_name'])?'<a href="'.e(basename($_SERVER['SCRIPT_NAME'])).'?doc='.(int)$l['id'].'" target="_blank" rel="noopener">View</a>':'-').'</td><td>'.pill($l['status']).'</td><td style="white-space:normal;min-width:170px">'.(e($l['admin_remark']??'')?:'-').'</td><td>'.($l['status']==='Pending'?'<form class="i" method="post" onsubmit="return confirm(&quot;Cancel this leave request?&quot;)">'.csrf().'<input type="hidden" name="a" value="cancel"><input type="hidden" name="id" value="'.(int)$l['id'].'"><button class="btn s x">Cancel</button></form>':'').'</td></tr>';}
+<?php foreach($L as $l){echo '<tr><td>'.e($l['type']).'</td><td>'.$l['from_date'].'</td><td>'.$l['to_date'].'</td><td>'.e($l['days']+0).(!empty($l['half'])?' ('.($l['half']==='AM'?'morning off':'afternoon off').')':'').'</td><td>'.(!empty($l['doc_name'])?doc_link($l):'-').'</td><td>'.pill($l['status']).'</td><td style="white-space:normal;min-width:170px">'.(e($l['admin_remark']??'')?:'-').'</td><td>'.($l['status']==='Pending'?'<form class="i" method="post" onsubmit="return confirm(&quot;Cancel this leave request?&quot;)">'.csrf().'<input type="hidden" name="a" value="cancel"><input type="hidden" name="id" value="'.(int)$l['id'].'"><button class="btn s x">Cancel</button></form>':'').'</td></tr>';}
 if(!$L)echo '<tr><td colspan="8" class="mut">No leave submitted yet.</td></tr>';?></table></div></div>
 <?php }

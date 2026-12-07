@@ -1,6 +1,7 @@
 ﻿<?php
 // ===== SETTINGS =====
 const DB_HOST='localhost', DB_USER='root', DB_PASS='', DB_NAME='attendance_db';
+const DEFAULT_PASSWORD='123456';   // password given to every new staff account (staff cannot change it; the admin can reset it)
 const TAP_KEY='12345';           // secret the NodeMCU must send
 const WORK_START='09:00', WORK_END='17:00';
 const OFFICE_CLOSE='18:00';                // no taps accepted from this time
@@ -57,27 +58,34 @@ function pending_count(){   // pending requests that the logged-in person is all
 function doc_dir(){$d=__DIR__.'/leave_docs';if(!is_dir($d)){@mkdir($d,0755,true);@file_put_contents($d.'/.htaccess',"<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n");}return $d;}
 function doc_save($f,&$err){   // null = no file chosen, false = rejected (reason in $err), [stored name, original name] = saved
   if(empty($f)||($f['error']??UPLOAD_ERR_NO_FILE)===UPLOAD_ERR_NO_FILE)return null;
-  if($f['error']!==UPLOAD_ERR_OK){$err=in_array($f['error'],[UPLOAD_ERR_INI_SIZE,UPLOAD_ERR_FORM_SIZE],true)?'File is too big (max 5 MB)':'Upload failed, please try again';return false;}
-  if($f['size']>5*1024*1024){$err='File is too big (max 5 MB)';return false;}
-  $ext=strtolower(pathinfo($f['name'],PATHINFO_EXTENSION));
-  if(!in_array($ext,['pdf','jpg','jpeg','png'],true)){$err='Only PDF, JPG or PNG files are allowed';return false;}
-  if(function_exists('finfo_open')){$fi=finfo_open(FILEINFO_MIME_TYPE);$mt=finfo_file($fi,$f['tmp_name']);finfo_close($fi);
-    if(!in_array($mt,['application/pdf','image/jpeg','image/png'],true)){$err='The file is not a real PDF, JPG or PNG';return false;}}
-  $name=bin2hex(random_bytes(16)).'.'.$ext;
-  if(!move_uploaded_file($f['tmp_name'],doc_dir().'/'.$name)){$err='Could not save the file';return false;}
-  return [$name,substr(preg_replace('/[^A-Za-z0-9._ -]/','_',basename($f['name'])),0,150)];
+  try{
+    if($f['error']!==UPLOAD_ERR_OK){$err=in_array($f['error'],[UPLOAD_ERR_INI_SIZE,UPLOAD_ERR_FORM_SIZE],true)?'File is too big (max 5 MB)':'Upload failed (code '.$f['error'].'), please try again';return false;}
+    if($f['size']>5*1024*1024){$err='File is too big (max 5 MB)';return false;}
+    $ext=strtolower(pathinfo($f['name'],PATHINFO_EXTENSION));
+    if(!in_array($ext,['pdf','jpg','jpeg','png'],true)){$err='Only PDF, JPG or PNG files are allowed';return false;}
+    if(function_exists('finfo_open')&&($fi=finfo_open(FILEINFO_MIME_TYPE))){$mt=(string)finfo_file($fi,$f['tmp_name']);finfo_close($fi);
+      if($mt!==''&&!in_array($mt,['application/pdf','image/jpeg','image/pjpeg','image/png','image/x-png'],true)){$err='The file type is not accepted ('.$mt.'). Use PDF, JPG or PNG';return false;}}
+    $d=doc_dir();
+    if(!is_dir($d)||!is_writable($d)){$err='Cannot save the file: the leave_docs folder is missing or not writable';return false;}
+    $name=bin2hex(random_bytes(16)).'.'.$ext;
+    if(!move_uploaded_file($f['tmp_name'],$d.'/'.$name)){$err='Could not save the file to the leave_docs folder';return false;}
+    return [$name,substr(preg_replace('/[^A-Za-z0-9._ -]/','_',basename($f['name'])),0,150)];
+  }catch(Throwable $x){$err='Upload error: '.$x->getMessage();return false;}
 }
 function doc_send($id,$uid=null){   // $uid set = staff may only open their own document
+  @ini_set('display_errors','0');while(ob_get_level())ob_end_clean();   // nothing may be printed before the file
   $r=rows(q('SELECT user_id,doc_name,doc_orig FROM leave_requests WHERE id=?','i',$id))[0]??null;
-  if(!$r||!$r['doc_name']||($uid!==null&&(int)$r['user_id']!==$uid)){http_response_code(404);die('Not found');}
-  $p=doc_dir().'/'.basename($r['doc_name']);if(!is_file($p)){http_response_code(404);die('Not found');}
+  if(!$r||!$r['doc_name']||($uid!==null&&(int)$r['user_id']!==$uid)){http_response_code(404);die('Document not found');}
+  $p=doc_dir().'/'.basename($r['doc_name']);if(!is_file($p)){http_response_code(404);die('The file is missing on the server (leave_docs folder)');}
   $ext=strtolower(pathinfo($p,PATHINFO_EXTENSION));
   $ct=['pdf'=>'application/pdf','jpg'=>'image/jpeg','jpeg'=>'image/jpeg','png'=>'image/png'][$ext]??'application/octet-stream';
   session_write_close();
   header('Content-Type: '.$ct);header('X-Content-Type-Options: nosniff');
-  header('Content-Disposition: inline; filename="'.str_replace('"','',$r['doc_orig']?:$r['doc_name']).'"');
+  header('Content-Disposition: '.(isset($_GET['dl'])?'attachment':'inline').'; filename="'.str_replace('"','',$r['doc_orig']?:$r['doc_name']).'"');
   header('Content-Length: '.filesize($p));readfile($p);exit;
 }
+function doc_link($l){   // "View" button: opens the document in a pop-up viewer
+  return '<a class="dv" href="'.e(basename($_SERVER['SCRIPT_NAME'])).'?doc='.(int)$l['id'].'" data-name="'.e($l['doc_orig']??'Document').'" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>View</a>';}
 function doc_purge($uid){try{foreach(rows(q('SELECT doc_name FROM leave_requests WHERE user_id=? AND doc_name IS NOT NULL','i',$uid)) as $r)@unlink(doc_dir().'/'.basename($r['doc_name']));}catch(mysqli_sql_exception $x){}}
 
 function head($title,$base='',$tabs=[],$cur=''){global $refresh;
@@ -168,6 +176,20 @@ tbody tr:hover td,table tr:not(:first-child):hover td{background:var(--soft)}
 .flatpickr-day.today{border-color:var(--pri)}
 .flatpickr-day.selected,.flatpickr-day.selected:hover{background:var(--pri);border-color:var(--pri);color:#fff}
 .flatpickr-calendar.arrowTop:before,.flatpickr-calendar.arrowTop:after{border-bottom-color:var(--card)}
+/* document "View" button and pop-up viewer */
+.dv{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:99px;font-size:13px;font-weight:600;text-decoration:none;color:var(--acc);background:var(--soft);box-shadow:inset 0 0 0 1px var(--ln);transition:background .15s,color .15s}
+.dv:hover{background:var(--pri);color:#fff}
+.dv svg{width:15px;height:15px;flex:none}
+.dm{position:fixed;inset:0;z-index:1000;background:rgba(5,6,12,.72);display:flex;align-items:center;justify-content:center;padding:20px}
+.dm-b{background:var(--card);border:1px solid var(--ln);border-radius:16px;width:min(920px,100%);height:min(88vh,100%);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.dm-h{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--ln);flex-wrap:wrap}
+.dm-h b{flex:1;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dm-c{flex:1;min-height:0;display:flex}
+.dm-c iframe{flex:1;width:100%;border:0;background:#fff}
+.dm-im{align-items:center;justify-content:center;padding:14px;background:var(--inp);overflow:auto}
+.dm-im img{max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in;border-radius:8px}
+.dm-im.z{display:block}
+.dm-im.z img{max-width:none;max-height:none;cursor:zoom-out}
 @media(max-width:820px){
  body.app{display:block}
  .side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:12px}
@@ -203,6 +225,24 @@ b.onclick=function(){var n=cur()==='light'?'dark':'light';document.documentEleme
 })();
 </script>
 <script>
+document.addEventListener('click',function(e){
+  var a=e.target.closest&&e.target.closest('a.dv[data-name]');if(!a||e.ctrlKey||e.metaKey||e.shiftKey||e.button)return;
+  e.preventDefault();
+  var u=a.getAttribute('href'),d=u+(u.indexOf('?')<0?'?':'&')+'dl=1',m=document.createElement('div');
+  m.className='dm';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');
+  m.innerHTML='<div class="dm-b"><div class="dm-h"><b></b><a class="dv" target="_blank" rel="noopener">Open in new tab</a><a class="dv">Download</a><button type="button" class="dv" style="border:0;cursor:pointer;font:inherit;font-weight:600">Close</button></div><div class="dm-c"></div></div>';
+  m.querySelector('b').textContent=a.getAttribute('data-name')||'Document';
+  var l=m.querySelectorAll('.dm-h a');l[0].href=u;l[1].href=d;
+  var c=m.querySelector('.dm-c'),ext=(a.getAttribute('data-name')||'').split('.').pop().toLowerCase();
+  function frame(){c.className='dm-c';c.innerHTML='';var f=document.createElement('iframe');f.title='Document';f.src=u;c.appendChild(f);}
+  if(['png','jpg','jpeg'].indexOf(ext)>=0){c.className='dm-c dm-im';var im=document.createElement('img');im.alt='';im.title='Click to zoom in or out';im.onclick=function(){c.classList.toggle('z')};im.onerror=frame;im.src=u;c.appendChild(im);}
+  else frame();
+  function k(ev){if(ev.key==='Escape')close()}
+  function close(){m.remove();document.removeEventListener('keydown',k)}
+  m.querySelector('button').onclick=close;
+  m.addEventListener('click',function(ev){if(ev.target===m)close()});
+  document.addEventListener('keydown',k);document.body.appendChild(m);
+});
 document.addEventListener('input',function(e){
   var t=e.target;if(!t.classList||!t.classList.contains('dt'))return;
   var d=t.value.replace(/\D/g,'').slice(0,8),o=d;
@@ -212,7 +252,7 @@ document.addEventListener('input',function(e){
 document.addEventListener('DOMContentLoaded',function(){
   if(window.flatpickr)document.querySelectorAll('input[type=date]').forEach(function(i){i.setAttribute('placeholder','dd/mm/yyyy');flatpickr(i,{altInput:true,altInputClass:'dt',altFormat:'d/m/Y',dateFormat:'Y-m-d',allowInput:true,disableMobile:true});});
   document.querySelectorAll('.msg').forEach(function(m){
-    setTimeout(function(){m.style.transition='opacity .4s';m.style.opacity='0';setTimeout(function(){m.remove()},420)},3000);
+    setTimeout(function(){m.style.transition='opacity .4s';m.style.opacity='0';setTimeout(function(){m.remove()},420)},6000);
   });
 });
 </script>

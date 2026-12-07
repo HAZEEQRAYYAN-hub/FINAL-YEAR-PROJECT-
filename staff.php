@@ -6,11 +6,25 @@ $me=$_SESSION['u'];$p=$_GET['p']??'apply';$msg='';
 $LT=rows(q('SELECT code,name FROM leave_types WHERE active=1 ORDER BY sort,code'));$codes=array_column($LT,'code');
 if(isset($_GET['lt'])){session_write_close();header('Content-Type: application/json');header('Cache-Control: no-store');echo json_encode($LT);exit;}   // live list of leave types
 if(isset($_GET['doc']))doc_send((int)$_GET['doc'],(int)$me['id']);   // staff can only open their own document
-if($_SERVER['REQUEST_METHOD']==='POST')$msg=leave_post($me,$LT,'staff.php?p=apply','staff.php?p=mine');
+if($_SERVER['REQUEST_METHOD']==='POST'){
+  if(($_POST['a']??'')==='uname'){chk();$un=trim($_POST['un']??'');   // staff may change their username only (the password is set by the admin)
+    if(!preg_match('/^[A-Za-z0-9._-]{3,30}$/',$un))$msg='Username must be 3 to 30 letters, numbers, dot, dash or underscore';
+    elseif(rows(q('SELECT id FROM users WHERE username=? AND id<>?','si',$un,$me['id'])))$msg='That username is already taken';
+    else{q('UPDATE users SET username=? WHERE id=?','si',$un,$me['id']);$_SESSION['flash']='Username changed. Use the new one next time you log in.';header('Location: staff.php?p=settings');exit;}
+  }else $msg=leave_post($me,$LT,'staff.php?p=apply','staff.php?p=mine');
+}
+function acct_card($uid){$U=rows(q('SELECT name,username FROM users WHERE id=?','i',$uid))[0]??null;if(!$U)return;?>
+<div class="card" style="max-width:520px"><h2>My Account</h2>
+<form method="post"><?=csrf()?><input type="hidden" name="a" value="uname">
+<label for="nm">Name</label><input id="nm" value="<?=e($U['name'])?>" disabled>
+<label for="un">Username (used to log in)</label><input id="un" name="un" value="<?=e($U['username'])?>" required minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]+" autocomplete="username">
+<p class="mut" style="font-size:13px;margin:8px 0 0">Letters, numbers, dot, dash and underscore only (3 to 30 characters). The password is set by the admin and cannot be changed here.</p>
+<button class="btn">Save username</button></form></div>
+<?php }
 if(!empty($_SESSION['flash'])){$msg=$_SESSION['flash'];unset($_SESSION['flash']);}
-head('Staff','staff.php',['apply'=>'Apply for Leave','mine'=>'My Records'],$p);
+head('Staff','staff.php',['apply'=>'Apply for Leave','mine'=>'My Records','settings'=>'Settings'],$p);
 if($msg)echo '<div class="msg">'.e($msg).'</div>';
-if($p==='apply'){bal_card($me['id']);leave_form($LT,$me['role'],'staff.php?lt=1');}else{
+if($p==='settings'){acct_card($me['id']);}elseif($p==='apply'){bal_card($me['id']);leave_form($LT,$me['role'],'staff.php?lt=1');}else{
  $A=rows(q('SELECT * FROM attendance WHERE user_id=? AND work_date>=? ORDER BY work_date DESC','is',$me['id'],date('Y-m-01')));
  $th=0;$to=0;foreach($A as $a){$th+=(float)$a['hours'];$to+=(float)($a['overtime']??0);}
  $fd=7.0;$hd=3.0;

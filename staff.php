@@ -14,10 +14,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }else $msg=leave_post($me,$LT,'staff.php?p=apply','staff.php?p=mine');
 }
 function acct_card($uid){$U=rows(q('SELECT name,username FROM users WHERE id=?','i',$uid))[0]??null;if(!$U)return;?>
-<div class="card" style="max-width:520px"><h2>My Account</h2>
+<div class="card" style="max-width:520px;margin:24px auto">
+<h2>My Account (Change Username)</h2>
 <form method="post"><?=csrf()?><input type="hidden" name="a" value="uname">
 <label for="nm">Name</label><input id="nm" value="<?=e($U['name'])?>" disabled>
-<label for="un">Username (used to log in)</label><input id="un" name="un" value="<?=e($U['username'])?>" required minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]+" autocomplete="username">
+<label for="un">Username (used to log in)</label><input id="un" name="un" value="" placeholder="Type your new username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]+" autocomplete="username">
 <p class="mut" style="font-size:13px;margin:8px 0 0">Letters, numbers, dot, dash and underscore only (3 to 30 characters). The password is set by the admin and cannot be changed here.</p>
 <button class="btn">Save username</button></form></div>
 <?php }

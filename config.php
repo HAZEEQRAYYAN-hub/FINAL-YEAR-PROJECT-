@@ -13,6 +13,8 @@ const ROLE_LABELS=['super_admin'=>'Super Admin','admin'=>'Admin','ceo'=>'CEO','m
 const ROLE_OPTS=['super_admin'=>'Super Admin','admin'=>'Admin','ceo'=>'CEO','manager'=>'Department Manager','hr'=>'HR Manager','staff'=>'Staff'];   // choices in the Role drop-down
 const ADMIN_ROLES=['super_admin','admin','ceo','manager','hr'];   // roles allowed into the admin pages
 const HIGH_ROLES=['ceo','manager','hr'];                         // management: attendance is recorded for them too
+const APPROVERS=['staff'=>['manager','hr'],'manager'=>['hr','ceo'],'hr'=>['ceo']];   // who approves leave, by the role of the person who applied (Admin / Super Admin can approve all)
+const LEAVE_ROLES=['manager','hr'];                        // panel roles that apply for their own leave (My Leave tab)
 const FULL_ROLES=['super_admin','admin'];                    // roles with full rights (add/delete users, change roles, Settings)
 // ====================
 mysqli_report(MYSQLI_REPORT_ERROR|MYSQLI_REPORT_STRICT);
@@ -34,11 +36,22 @@ function need($role){
   $ok=$r!==null&&($role==='admin'?in_array($r,ADMIN_ROLES,true):($role==='full'?in_array($r,FULL_ROLES,true):$r===$role));
   if(!$ok){header('Location: '.($r!==null&&in_array($r,ADMIN_ROLES,true)?'admin.php':'index.php'));exit;}   // logged-in admin roles without permission go back to the admin page, not the login page
 }
-function admin_tabs(){return ADMIN_TABS+(is_full()?['settings.php'=>'Settings']:[]);}
+function admin_tabs(){$t=[];foreach(ADMIN_TABS as $k=>$l){if($k==='leaves'&&in_array($_SESSION['u']['role']??'',LEAVE_ROLES,true))$t['myleave']='My Leave';$t[$k]=$l;}return $t+(is_full()?['settings.php'=>'Settings']:[]);}
 function csrf(){if(empty($_SESSION['t']))$_SESSION['t']=bin2hex(random_bytes(16));return '<input type="hidden" name="t" value="'.$_SESSION['t'].'">';}
 function chk(){if(!hash_equals($_SESSION['t']??'',$_POST['t']??''))die('Bad request');}
 function is_current($u,$d){return !empty($u['active'])&&(empty($u['start_date'])||$u['start_date']<=$d)&&(empty($u['end_date'])||$u['end_date']>=$d);}
 function pill($s){$c=preg_match('/On Time|Approved/',$s)?'ok':(preg_match('/Late|Pending|leave|Early/',$s)?'warn':(preg_match('/Rejected|Not in/',$s)?'bad':'mut'));return '<span class="p '.$c.'">'.e($s).'</span>';}
+
+// ===== LEAVE APPROVAL RULES =====
+function req_roles($vr){   // roles of the applicants that this role may decide on
+  if(in_array($vr,FULL_ROLES,true))return array_keys(APPROVERS);
+  $o=[];foreach(APPROVERS as $r=>$ap)if(in_array($vr,$ap,true))$o[]=$r;return $o;}
+function can_decide($vr,$applicantRole){return in_array($applicantRole,req_roles($vr),true);}
+function approver_text($role){return implode(' / ',array_map(fn($r)=>ROLE_LABELS[$r]??$r,APPROVERS[$role]??[]));}
+function pending_count(){   // pending requests that the logged-in person is allowed to decide
+  $u=$_SESSION['u']??null;if(!$u)return 0;$R=req_roles($u['role']);if(!$R)return 0;
+  $in="'".implode("','",$R)."'";   // roles come from the constants above, safe
+  return (int)rows(q("SELECT COUNT(*) c FROM leave_requests l JOIN users x ON x.id=l.user_id WHERE l.status='Pending' AND x.role IN ($in) AND l.user_id<>?",'i',(int)$u['id']))[0]['c'];}
 
 // ===== LEAVE DOCUMENTS (MC etc.): saved in a private folder, shown only through admin.php?doc= / staff.php?doc= =====
 function doc_dir(){$d=__DIR__.'/leave_docs';if(!is_dir($d)){@mkdir($d,0755,true);@file_put_contents($d.'/.htaccess',"<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n");}return $d;}
@@ -167,11 +180,11 @@ $u=$_SESSION['u']??null;
 $out=($u&&$u['role']==='staff')?'index.php?out=staff':'index.php?out=1';   // staff have their own session
 if($app){
   $badge=0;
-  if($u&&in_array($u['role'],ADMIN_ROLES,true)){try{$badge=(int)rows(q("SELECT COUNT(*) c FROM leave_requests WHERE status='Pending'"))[0]['c'];}catch(Throwable $x){}}
+  if($u&&in_array($u['role'],ADMIN_ROLES,true)){try{$badge=pending_count();}catch(Throwable $x){}}
   echo '<aside class="side"><div class="brand">Attendance System</div><nav aria-label="Main">';
   foreach($tabs as $k=>$l)echo '<a href="'.(strpos($k,'.php')!==false?$k:$base.'?p='.$k).'"'.($k===$cur?' class="on"':'').'>'.e($l).($k==='leaves'&&$badge>0?' <span class="count">'.$badge.'</span>':'').'</a>';
   echo '</nav>';
-  if($u)echo '<div class="who"><div class="wr"><b>'.e($u['name']).' <span class="mut" style="font-weight:500">('.e(ROLE_LABELS[$u['role']]??$u['role']).')</span></b><button type="button" class="tgl" id="tgl"></button></div><a href="'.$out.'">Log out</a></div>';
+  if($u)echo '<div class="who"><div class="wr"><div style="min-width:0"><b>'.e($u['name']).'</b><span class="mut" style="display:block;font-weight:500;font-size:13px">'.e(ROLE_LABELS[$u['role']]??$u['role']).'</span></div><button type="button" class="tgl" id="tgl"></button></div><a href="'.$out.'">Log out</a></div>';
   echo '</aside><main>';
 }else{
   echo '<header><b>Attendance System</b><button type="button" class="tgl" id="tgl"></button>';

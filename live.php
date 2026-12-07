@@ -31,7 +31,7 @@ foreach($R as &$r){
   }
 }unset($r);
 $last=rows(q("SELECT u.name,a.clock_in,a.clock_out FROM attendance a JOIN users u ON u.id=a.user_id WHERE a.work_date=? ORDER BY GREATEST(a.clock_in,COALESCE(a.clock_out,'00:00:00')) DESC LIMIT 1",'s',$today))[0]??null;
-$pend=(int)rows(q("SELECT COUNT(*) c FROM leave_requests WHERE status='Pending'"))[0]['c'];
+$pend=pending_count();
 echo json_encode([
   'time'=>date('H:i:s'),'rows'=>$R,'last'=>$last,'pending'=>$pend,
   'in'=>count(array_filter($R,fn($r)=>$r['clock_in']&&!$r['clock_out'])),

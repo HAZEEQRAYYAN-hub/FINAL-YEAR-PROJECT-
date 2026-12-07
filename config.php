@@ -40,6 +40,33 @@ function chk(){if(!hash_equals($_SESSION['t']??'',$_POST['t']??''))die('Bad requ
 function is_current($u,$d){return !empty($u['active'])&&(empty($u['start_date'])||$u['start_date']<=$d)&&(empty($u['end_date'])||$u['end_date']>=$d);}
 function pill($s){$c=preg_match('/On Time|Approved/',$s)?'ok':(preg_match('/Late|Pending|leave|Early/',$s)?'warn':(preg_match('/Rejected|Not in/',$s)?'bad':'mut'));return '<span class="p '.$c.'">'.e($s).'</span>';}
 
+// ===== LEAVE DOCUMENTS (MC etc.): saved in a private folder, shown only through admin.php?doc= / staff.php?doc= =====
+function doc_dir(){$d=__DIR__.'/leave_docs';if(!is_dir($d)){@mkdir($d,0755,true);@file_put_contents($d.'/.htaccess',"<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n");}return $d;}
+function doc_save($f,&$err){   // null = no file chosen, false = rejected (reason in $err), [stored name, original name] = saved
+  if(empty($f)||($f['error']??UPLOAD_ERR_NO_FILE)===UPLOAD_ERR_NO_FILE)return null;
+  if($f['error']!==UPLOAD_ERR_OK){$err=in_array($f['error'],[UPLOAD_ERR_INI_SIZE,UPLOAD_ERR_FORM_SIZE],true)?'File is too big (max 5 MB)':'Upload failed, please try again';return false;}
+  if($f['size']>5*1024*1024){$err='File is too big (max 5 MB)';return false;}
+  $ext=strtolower(pathinfo($f['name'],PATHINFO_EXTENSION));
+  if(!in_array($ext,['pdf','jpg','jpeg','png'],true)){$err='Only PDF, JPG or PNG files are allowed';return false;}
+  if(function_exists('finfo_open')){$fi=finfo_open(FILEINFO_MIME_TYPE);$mt=finfo_file($fi,$f['tmp_name']);finfo_close($fi);
+    if(!in_array($mt,['application/pdf','image/jpeg','image/png'],true)){$err='The file is not a real PDF, JPG or PNG';return false;}}
+  $name=bin2hex(random_bytes(16)).'.'.$ext;
+  if(!move_uploaded_file($f['tmp_name'],doc_dir().'/'.$name)){$err='Could not save the file';return false;}
+  return [$name,substr(preg_replace('/[^A-Za-z0-9._ -]/','_',basename($f['name'])),0,150)];
+}
+function doc_send($id,$uid=null){   // $uid set = staff may only open their own document
+  $r=rows(q('SELECT user_id,doc_name,doc_orig FROM leave_requests WHERE id=?','i',$id))[0]??null;
+  if(!$r||!$r['doc_name']||($uid!==null&&(int)$r['user_id']!==$uid)){http_response_code(404);die('Not found');}
+  $p=doc_dir().'/'.basename($r['doc_name']);if(!is_file($p)){http_response_code(404);die('Not found');}
+  $ext=strtolower(pathinfo($p,PATHINFO_EXTENSION));
+  $ct=['pdf'=>'application/pdf','jpg'=>'image/jpeg','jpeg'=>'image/jpeg','png'=>'image/png'][$ext]??'application/octet-stream';
+  session_write_close();
+  header('Content-Type: '.$ct);header('X-Content-Type-Options: nosniff');
+  header('Content-Disposition: inline; filename="'.str_replace('"','',$r['doc_orig']?:$r['doc_name']).'"');
+  header('Content-Length: '.filesize($p));readfile($p);exit;
+}
+function doc_purge($uid){try{foreach(rows(q('SELECT doc_name FROM leave_requests WHERE user_id=? AND doc_name IS NOT NULL','i',$uid)) as $r)@unlink(doc_dir().'/'.basename($r['doc_name']));}catch(mysqli_sql_exception $x){}}
+
 function head($title,$base='',$tabs=[],$cur=''){global $refresh;
 $app=!empty($tabs);
 echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.e($title).'</title>'.$refresh.'<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css"><script defer src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script><style>';

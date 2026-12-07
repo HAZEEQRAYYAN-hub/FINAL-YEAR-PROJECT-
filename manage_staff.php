@@ -35,7 +35,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
     }
     if($a==='delete'&&!is_full())$msg='Only Admin or Super Admin can delete users';
     elseif($a==='delete'&&$id!==$me){
-      q('DELETE FROM leave_requests WHERE user_id=?','i',$id);q('DELETE FROM users WHERE id=?','i',$id);$msg='User deleted (attendance records are kept)';
+      doc_purge($id);q('DELETE FROM leave_requests WHERE user_id=?','i',$id);q('DELETE FROM users WHERE id=?','i',$id);$msg='User deleted (attendance records are kept)';
     }
   }catch(mysqli_sql_exception $x){$msg='That username or Card ID already exists';}
   if(($a==='save'&&($msg==='Saved'||strncmp($msg,'Added ',6)===0))||$a==='toggle'||$a==='delete'){$_SESSION['flash']=$msg;header('Location: manage_staff.php');exit;}   // back to a clean Add form

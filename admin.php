@@ -1,10 +1,13 @@
 <?php
 require 'config.php';need('admin');
+if(isset($_GET['doc']))doc_send((int)$_GET['doc']);   // admin can open any leave document
 $p=$_GET['p']??'live';$today=date('Y-m-d');$msg='';
 if($_SERVER['REQUEST_METHOD']==='POST'){chk();
   $a=$_POST['a']??'';
   if($a==='decide'&&in_array($_POST['s']??'',['Approved','Rejected'],true)){
-    q('UPDATE leave_requests SET status=? WHERE id=?','si',$_POST['s'],(int)$_POST['id']);$msg='Leave '.strtolower($_POST['s']);}
+    try{$d=q("UPDATE leave_requests SET status=?,admin_remark=NULLIF(?,'') WHERE id=? AND status='Pending'",'ssi',$_POST['s'],mb_substr(trim($_POST['remark']??''),0,200),(int)$_POST['id']);
+      $msg=$d->affected_rows?'Leave '.strtolower($_POST['s']):'This request is no longer pending';}
+    catch(mysqli_sql_exception $x){$msg='Run update7.sql in phpMyAdmin first';}}
   if($a==='lt_add'){
     $c=strtoupper(trim($_POST['code']??''));$nm=trim($_POST['lname']??'');
     if(!preg_match('/^[A-Z0-9]{2,10}$/',$c)||$nm==='')$msg='Enter a short code (2 to 10 letters or numbers) and a name';
@@ -14,6 +17,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
     }catch(mysqli_sql_exception $x){$msg='That code already exists';}
   }
   if($a==='lt_toggle'){q('UPDATE leave_types SET active=1-active WHERE code=?','s',(string)($_POST['code']??''));$msg='Leave type updated';}
+  if($a==='lt_allow'){$v=trim($_POST['allow']??'');
+    if($v!==''&&(!is_numeric($v)||$v<0||$v>365))$msg='Allowance must be 0 to 365 days (empty = no limit)';
+    else{try{q("UPDATE leave_types SET allowance=NULLIF(?,'') WHERE code=?",'ss',$v,(string)($_POST['code']??''));$msg='Allowance saved';}catch(mysqli_sql_exception $x){$msg='Run update7.sql in phpMyAdmin first';}}}
   if($a==='lt_delete'){                                             // delete a leave type (only if no leave request uses it)
     $lc=(string)($_POST['code']??'');
     $used=(int)rows(q('SELECT COUNT(*) c FROM leave_requests WHERE type=?','s',$lc))[0]['c'];
@@ -25,7 +31,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
     $id=(int)($_POST['id']??0);
     if($id===(int)$_SESSION['u']['id'])$msg='You cannot delete your own account';
     elseif(!rows(q('SELECT id FROM users WHERE id=?','i',$id)))$msg='User not found';
-    else{q('DELETE FROM leave_requests WHERE user_id=?','i',$id);q('DELETE FROM users WHERE id=?','i',$id);$msg='User deleted';}
+    else{doc_purge($id);q('DELETE FROM leave_requests WHERE user_id=?','i',$id);q('DELETE FROM users WHERE id=?','i',$id);$msg='User deleted';}
   }
   if($a==='user'&&!is_full())$msg='Only Admin or Super Admin can add users';
   elseif($a==='user'){
@@ -134,16 +140,16 @@ if(!$G)echo '<tr><td colspan="'.(13+count($cols)).'" class="mut">'.($isS?'No sta
 
 if($p==='leaves'){
   $R=rows(q("SELECT l.*,u.name FROM leave_requests l JOIN users u ON u.id=l.user_id ORDER BY l.id DESC"));?>
-<div class="card"><h2>Leave Requests</h2><div class="wrap"><table><tr><th>Staff</th><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Reason</th><th>Status</th><th></th></tr>
-<?php foreach($R as $l){echo '<tr><td>'.e($l['name']).'</td><td>'.$l['type'].'</td><td>'.$l['from_date'].'</td><td>'.$l['to_date'].'</td><td>'.($l['days']+0).(!empty($l['half'])?' ('.$l['half'].')':'').'</td><td>'.e($l['reason']).'</td><td>'.pill($l['status']).'</td><td>';
- if($l['status']==='Pending')foreach(['Approved'=>'Approve','Rejected'=>'Reject'] as $s=>$b)echo '<form class="i" method="post">'.csrf().'<input type="hidden" name="a" value="decide"><input type="hidden" name="id" value="'.$l['id'].'"><input type="hidden" name="s" value="'.$s.'"><button class="btn s'.($s==='Rejected'?' x':'').'">'.$b.'</button></form>';
+<div class="card"><h2>Leave Requests</h2><div class="wrap"><table><tr><th>Staff</th><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Reason</th><th>Document</th><th>Status</th><th>Remark</th><th></th></tr>
+<?php foreach($R as $l){echo '<tr><td>'.e($l['name']).'</td><td>'.e($l['type']).'</td><td>'.$l['from_date'].'</td><td>'.$l['to_date'].'</td><td>'.($l['days']+0).(!empty($l['half'])?' ('.$l['half'].')':'').'</td><td>'.e($l['reason']).'</td><td>'.(!empty($l['doc_name'])?'<a href="admin.php?doc='.(int)$l['id'].'" target="_blank" rel="noopener">View</a>':'-').'</td><td>'.pill($l['status']).'</td><td style="white-space:normal;min-width:170px">'.(e($l['admin_remark']??'')?:'-').'</td><td>';
+ if($l['status']==='Pending')echo '<form class="i" method="post" style="white-space:nowrap">'.csrf().'<input type="hidden" name="a" value="decide"><input type="hidden" name="id" value="'.$l['id'].'"><input name="remark" maxlength="200" placeholder="Remark (optional)" aria-label="Remark" style="width:170px;padding:4px 10px;margin-right:8px"><button class="btn s" name="s" value="Approved">Approve</button><button class="btn s x" name="s" value="Rejected">Reject</button></form>';
  echo '</td></tr>';}
-if(!$R)echo '<tr><td colspan="8" class="mut">No leave requests yet.</td></tr>';?></table></div></div>
+if(!$R)echo '<tr><td colspan="10" class="mut">No leave requests yet.</td></tr>';?></table></div></div>
 <?php $LT=rows(q('SELECT * FROM leave_types ORDER BY sort,code'));?>
 <style>.ltt th:last-child,.ltt td:last-child{text-align:center}.ltt .btn.s{margin:0 6px}</style>
 <div class="card"><h2>Leave Types</h2>
-<div class="wrap"><table class="ltt"><tr><th>Code</th><th>Name</th><th>Status</th><th></th></tr>
-<?php foreach($LT as $t)echo '<tr><td>'.e($t['code']).'</td><td>'.e($t['name']).'</td><td>'.($t['active']?'<span class="p ok">Available</span>':'<span class="p mut">Hidden</span>').'</td><td><form class="i" method="post">'.csrf().'<input type="hidden" name="a" value="lt_toggle"><input type="hidden" name="code" value="'.e($t['code']).'"><button class="btn s">'.($t['active']?'Hide':'Show').'</button></form><form class="i" method="post" onsubmit="return confirm(&quot;Delete this leave type?&quot;)">'.csrf().'<input type="hidden" name="a" value="lt_delete"><input type="hidden" name="code" value="'.e($t['code']).'"><button class="btn s x">Delete</button></form></td></tr>';?></table></div></div>
+<div class="wrap"><table class="ltt"><tr><th>Code</th><th>Name</th><th>Yearly Allowance (Days)</th><th>Status</th><th></th></tr>
+<?php foreach($LT as $t)echo '<tr><td>'.e($t['code']).'</td><td>'.e($t['name']).'</td><td><form class="i" method="post">'.csrf().'<input type="hidden" name="a" value="lt_allow"><input type="hidden" name="code" value="'.e($t['code']).'"><input name="allow" type="number" step="0.5" min="0" max="365" placeholder="No limit" aria-label="Yearly allowance" value="'.e($t['allowance']??'').'" style="width:100px;padding:4px 10px;margin-right:8px"><button class="btn s">Set</button></form></td><td>'.($t['active']?'<span class="p ok">Available</span>':'<span class="p mut">Hidden</span>').'</td><td><form class="i" method="post">'.csrf().'<input type="hidden" name="a" value="lt_toggle"><input type="hidden" name="code" value="'.e($t['code']).'"><button class="btn s">'.($t['active']?'Hide':'Show').'</button></form><form class="i" method="post" onsubmit="return confirm(&quot;Delete this leave type?&quot;)">'.csrf().'<input type="hidden" name="a" value="lt_delete"><input type="hidden" name="code" value="'.e($t['code']).'"><button class="btn s x">Delete</button></form></td></tr>';?></table></div></div>
 <div class="card"><h2>Add Leave Type</h2>
 <form method="post"><?=csrf()?><input type="hidden" name="a" value="lt_add"><div class="row">
 <div><label for="lc">Code (for example SL)</label><input id="lc" name="code" maxlength="10" required></div>

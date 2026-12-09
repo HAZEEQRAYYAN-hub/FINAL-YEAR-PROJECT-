@@ -70,9 +70,9 @@ function tyr(){var hd=document.getElementById('ty').value==='Management',r=docum
 tyr();
 </script>
 
-<style>.stf{font-size:13.5px}.stf th,.stf td{padding:10px 6px;white-space:normal}.stf th:nth-child(n+5),.stf td:nth-child(n+5){white-space:nowrap}.stf .btn.s{margin:0 4px 0 0;padding:4px 10px}</style>
+<style>.stf{font-size:13.5px;table-layout:fixed;width:100%;min-width:860px}.stf td{overflow-wrap:anywhere}.stf th,.stf td{padding:10px 4px;white-space:normal}.stf th:nth-child(n+5),.stf td:nth-child(n+5){white-space:nowrap}.stf th:last-child,.stf td:last-child{white-space:nowrap}.stf .btn.s{margin:0 4px 0 0;padding:4px 9px}</style>
 <?php foreach([['Admin and Other Roles',array_filter($U,fn($x)=>$x['role']!=='staff'),'No other users.'],['Staff',array_filter($U,fn($x)=>$x['role']==='staff'),'No staff yet.']] as [$ttl,$list,$empty]){?>
-<div class="card"><h2><?=e($ttl)?></h2><div class="wrap"><table class="stf"><tr><th>Name</th><th>Username</th><th>Type</th><th>Role</th><th>Card ID</th><th>Start</th><th>End</th><th>Status</th><th></th></tr>
+<div class="card"><h2><?=e($ttl)?></h2><div class="wrap"><table class="stf"><colgroup><col style="width:9%"><col style="width:10.5%"><col style="width:10.5%"><col style="width:11%"><col style="width:9%"><col style="width:9.5%"><col style="width:9.5%"><col style="width:8%"><col style="width:23%"></colgroup><tr><th>Name</th><th>Username</th><th>Type</th><th>Role</th><th>Card ID</th><th>Start</th><th>End</th><th>Status</th><th></th></tr>
 <?php foreach($list as $u){[$l,$c]=st($u,$today);
  echo '<tr><td>'.e($u['name']).'</td><td>'.e($u['username']).'</td><td>'.e($u['role']!=='staff'?'Management':$u['staff_type']).'</td><td>'.e(ROLE_LABELS[$u['role']]??$u['role']).'</td><td>'.e($u['card_id']?:'-').'</td><td>'.e($u['start_date']?:'-').'</td><td>'.e($u['end_date']?:'-').'</td><td><span class="p '.$c.'">'.$l.'</span></td><td>';
  $lock=!is_full()&&in_array($u['role'],ADMIN_ROLES,true);   // HR / Manager cannot touch admin accounts

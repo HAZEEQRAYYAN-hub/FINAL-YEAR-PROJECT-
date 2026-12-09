@@ -125,7 +125,7 @@ let left=<?=max(0,strtotime($HOLD['expires_at'])-time())?>;
 setInterval(()=>{left=Math.max(0,left-1);document.getElementById('left').textContent=left;if(left<=0)location.href='manage_rfid.php';},1000);
 </script></div>
 <?php }elseif($pend){?>
-<div class="card"><h2>Waiting for a card</h2>
+<div class="card" id="wc"><h2>Waiting for a card</h2>
 <p id="wait" style="font-size:18px;font-weight:600">Waiting for a card for <?=e($pend['name'])?>... tap the new card on the reader now.</p>
 <p class="mut">Time left: <b id="left"><?=max(0,strtotime($pend['expires_at'])-time())?></b> seconds</p>
 <?php $np=$_SESSION['np']??null;if($np){?><p class="mut">Login for <?=e($np['n'])?>: username <b><?=e($np['u'])?></b><?=$np['p']?', password <b>'.e($np['p']).'</b> (note it down now)':''?></p><?php }?>
@@ -139,9 +139,14 @@ const t=setInterval(async()=>{try{
   const r=await (await fetch('manage_rfid.php?status=1',{cache:'no-store'})).json();
   if(!r.waiting){clearInterval(t);
     const ok=r.hid>hid0,w=document.getElementById('wait');
-    w.textContent=ok?((r.reason&&r.reason!=='New card'?'Card replaced for ':'Card added for ')+r.name+' ('+r.card+'). It can be used now.'+(cred?' Login: '+cred+'.':'')):'Time is up. Press Start again.';
-    if(!ok||!cred)setTimeout(()=>location.href='manage_rfid.php',2500);
-    else{const a=document.createElement('a');a.href='manage_rfid.php';a.textContent=' Done';w.appendChild(a);}}
+    if(ok){const c=document.getElementById('wc');c.innerHTML='';
+      const mk=(tag,txt,st)=>{const x=document.createElement(tag);x.textContent=txt;if(st)x.style.cssText=st;c.appendChild(x);return x;};
+      mk('h2','Card has been '+(r.reason&&r.reason!=='New card'?'replaced':'added'));
+      mk('p',r.name+' ('+r.card+') can use the new card now.','font-size:18px;font-weight:600');
+      if(cred)mk('p','Login: '+cred+' (note it down now)','color:var(--mut)');
+      const a=mk('a','Done');a.href='manage_rfid.php';a.className='btn';a.style.cssText='text-decoration:none;display:inline-block;margin-top:6px';
+      if(!cred)setTimeout(()=>location.href='manage_rfid.php',4000);}
+    else{w.textContent='Time is up. Press Start again.';setTimeout(()=>location.href='manage_rfid.php',2500);}}
 }catch(e){}},2000);
 </script></div>
 <?php }else{?>
@@ -154,7 +159,6 @@ const t=setInterval(async()=>{try{
 <div id="ew" style="display:none"><label for="ed">Last day of internship</label><input id="ed" name="ed" type="date"></div>
 <div id="hw" style="display:none"><label for="hr">Role</label><select id="hr" name="hr"><?php foreach(HIGH_ROLES as $k)echo '<option value="'.$k.'">'.e(ROLE_LABELS[$k]).'</option>';?></select></div></div></div>
 <?php if($optsNew!==''){?>
-<label style="display:flex;gap:8px;align-items:center;font-size:15px;color:var(--tx);margin-top:14px"><input type="radio" name="mode" value="old" style="width:auto" onchange="sw()"> Someone already added without a card</label>
 <div id="ow" style="display:none"><label for="pid">Person</label><select id="pid" name="pid"><option value="">Choose...</option><?=$optsNew?></select></div>
 <?php }?>
 <button class="btn">Start</button></form>
@@ -168,15 +172,10 @@ window.addEventListener('load',()=>setTimeout(()=>{const f=document.getElementBy
 </script></div>
 
 <div class="card"><h2>2. Damaged, Lost or Replaced Card</h2>
-<p class="mut">Tap the old card first. The system shows who holds it, then you tap the new card.</p>
-<form method="post"><?=csrf()?><input type="hidden" name="a" value="scan"><div class="row">
-<div><label for="whys">Reason</label><select id="whys" name="why"><option>Damaged</option><option>Replaced</option></select></div>
-<div><button class="btn" style="margin-top:0">Scan old card</button></div></div></form>
-<hr style="border:0;border-top:1px solid var(--ln);margin:18px 0">
-<p class="mut">Card lost, so it cannot be scanned? Choose the name instead.</p>
+<p class="mut">Choose the person and the reason, press Start, then tap the new card.</p>
 <form method="post"><?=csrf()?><input type="hidden" name="a" value="enroll"><div class="row">
 <div><label for="ido">Full Name</label><select id="ido" name="id" required><?=$optsOld?></select></div>
-<div><label for="whyo">Reason</label><select id="whyo" name="why"><option>Lost</option></select></div></div>
+<div><label for="whyo">Reason</label><select id="whyo" name="why"><option>Damaged</option><option>Lost</option><option>Replaced</option></select></div></div>
 <button class="btn">Start</button></form></div>
 <?php }?>
 

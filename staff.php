@@ -26,12 +26,29 @@ if(!empty($_SESSION['flash'])){$msg=$_SESSION['flash'];unset($_SESSION['flash'])
 head('Staff','staff.php',['apply'=>'Apply for Leave','mine'=>'My Records','settings'=>'Settings'],$p);
 if($msg)echo '<div class="msg">'.e($msg).'</div>';
 if($p==='settings'){acct_card($me['id']);}elseif($p==='apply'){bal_card($me['id']);leave_form($LT,$me['role'],'staff.php?lt=1');}else{
- $A=rows(q('SELECT * FROM attendance WHERE user_id=? AND work_date>=? ORDER BY work_date DESC','is',$me['id'],date('Y-m-01')));
+
+ // attendance this month + approved half-day leave of that date (lh = AM or PM)
+ $A=null;
+ foreach(["(SELECT l.half FROM leave_requests l WHERE l.user_id=a.user_id AND l.status='Approved' AND l.half IS NOT NULL AND a.work_date BETWEEN l.from_date AND l.to_date LIMIT 1)","NULL"] as $lh){
+  try{
+   $A=rows(q("SELECT a.*,$lh AS lh FROM attendance a WHERE a.user_id=? AND a.work_date>=? ORDER BY a.work_date DESC",'is',$me['id'],date('Y-m-01')));
+   break;
+  }catch(mysqli_sql_exception $x){}   // 'half' column missing: fall back to no half-day info
+ }
+ $A=$A?:[];
+
  $th=0;$to=0;foreach($A as $a){$th+=(float)$a['hours'];$to+=(float)($a['overtime']??0);}
  $fd=7.0;$hd=3.0;
  try{foreach(rows(q("SELECT k,v FROM settings WHERE k IN('full_day_hours','half_day_hours')")) as $x){if($x['k']==='full_day_hours')$fd=(float)$x['v'];else $hd=(float)$x['v'];}}catch(mysqli_sql_exception $x){}
- $dt=function($a)use($fd,$hd){if(!$a['clock_out'])return '-';$h=(float)$a['hours'];return $h>=$fd?'Full day':($h>=$hd?'Half day':'Under half');};
- $nf=$nh=0;foreach($A as $a){$k=$dt($a);if($k==='Full day')$nf++;elseif($k==='Half day')$nh++;}?>
+
+ // Day type. With approved half-day leave, working one half = a full working day.
+ $dt=function($a)use($fd,$hd){
+   if(!$a['clock_out'])return '-';
+   $h=(float)$a['hours'];
+   if(!empty($a['lh']))return $h>=$hd?'Full day (half leave)':'Under half';
+   return $h>=$fd?'Full day':($h>=$hd?'Half day':'Under half');
+ };
+ $nf=$nh=0;foreach($A as $a){$k=$dt($a);if($k==='Full day'||$k==='Full day (half leave)')$nf++;elseif($k==='Half day')$nh++;}?>
 <?php bal_card($me['id']);leave_table($me['id']);?>
 <div class="card"><h2>My Attendance This Month</h2>
 <p class="mut">Total worked: <b><?=round($th,2)?></b> hours (lunch break taken out). Overtime: <b><?=round($to,2)?></b> hours. Full days: <b><?=$nf?></b>, half days: <b><?=$nh?></b>.</p>

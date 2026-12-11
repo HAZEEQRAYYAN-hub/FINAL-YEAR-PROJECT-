@@ -64,7 +64,7 @@ if($p==='live'){?>
 <script>
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cls=s=>/On Time|Approved/.test(s)?'ok':/Late|Pending|leave|Early/.test(s)?'warn':/Rejected|Not in/.test(s)?'bad':'mut';
-let prev='';
+let prev=null,hideT=null;
 async function go(){
   try{
     const res=await fetch('live.php',{cache:'no-store'});
@@ -83,10 +83,14 @@ async function go(){
       const out=r.last.clock_out&&r.last.clock_out>=r.last.clock_in;
       const t=out?r.last.clock_out:r.last.clock_in;
       const box=document.getElementById('last');
-      document.getElementById('lastTxt').textContent=r.last.name+(out?' clocked out at ':' clocked in at ')+t;
-      box.style.display='block';
       const key=r.last.name+t;
-      if(prev&&prev!==key){box.classList.remove('flash');void box.offsetWidth;box.classList.add('flash')}
+      if(prev!==null&&prev!==key){                       // a NEW tap just happened
+        document.getElementById('lastTxt').textContent=r.last.name+(out?' clocked out at ':' clocked in at ')+t;
+        box.style.display='block';
+        box.classList.remove('flash');void box.offsetWidth;box.classList.add('flash');
+        clearTimeout(hideT);
+        hideT=setTimeout(function(){box.style.display='none';box.classList.remove('flash')},3000);   // hide after 3 seconds
+      }
       prev=key;
     }
   }catch(e){document.getElementById('lt').textContent='Connection lost, retrying...'}

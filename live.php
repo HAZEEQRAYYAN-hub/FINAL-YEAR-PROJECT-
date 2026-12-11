@@ -25,7 +25,12 @@ foreach($R as &$r){
   $r['st']=$r['clock_out']?'Clocked out':($r['in_status']?:($r['lv']?$r['lv'].' leave'.($r['lh']?' ('.$r['lh'].')':''):'Not in'));
   $r['worked']='';
   if($r['clock_in']){
-    if($r['clock_out']&&$r['hours']!==null){$h=(float)$r['hours'];$r['worked']=hm((int)round($h*60)).' - '.($h>=$fd?'Full day':($h>=$hd?'Half day':'Under half'));}
+    if($r['clock_out']&&$r['hours']!==null){
+      $h=(float)$r['hours'];
+      // approved half-day leave + the other half worked = full working day
+      $lab=$r['lh']?($h>=$hd?'Full day (half leave)':'Under half'):($h>=$fd?'Full day':($h>=$hd?'Half day':'Under half'));
+      $r['worked']=hm((int)round($h*60)).' - '.$lab;
+    }
     else{$in=mins($r['clock_in']);$out=$r['clock_out']?mins($r['clock_out']):$nm;
       $r['worked']=hm(max(0,$out-$in-max(0,min($out,$bt)-max($in,$bf)))).($r['clock_out']?'':' ...');}
   }

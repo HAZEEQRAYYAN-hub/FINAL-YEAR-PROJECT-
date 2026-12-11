@@ -1,7 +1,7 @@
 ﻿<?php
 // ===== SETTINGS =====
 const DB_HOST='localhost', DB_USER='root', DB_PASS='', DB_NAME='attendance_db';
-const DEFAULT_PASSWORD='123456';   // password given to every new staff account (staff cannot change it; the admin can reset it)
+const DEFAULT_PASSWORD='meca123';   // password given to every new staff account (staff cannot change it; the admin can reset it)
 const TAP_KEY='12345';           // secret the NodeMCU must send
 const WORK_START='09:00', WORK_END='17:00';
 const OFFICE_CLOSE='18:00';                // no taps accepted from this time

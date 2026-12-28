@@ -1,12 +1,13 @@
 <?php
 // Overtime (OT): request, approve, and count only approved OT
+const OT_LATEST='22:00';   // OT cannot end later than this (10 p.m.)
 function ot_set($k,$def){try{return rows(q('SELECT v FROM settings WHERE k=?','s',$k))[0]['v']??$def;}catch(mysqli_sql_exception $x){return $def;}}
 function ot_approved($uid,$date){
   try{return rows(q("SELECT * FROM ot_requests WHERE user_id=? AND work_date=? AND status='Approved' LIMIT 1",'is',$uid,$date))[0]??null;}catch(mysqli_sql_exception $x){return null;}
 }
 function ot_hours($O,$in,$out){   // hours actually worked inside the approved OT time
   if(!$O)return 0.0;
-  $s=max(mins($in),mins($O['start_time']));$e=min(mins($out),mins($O['end_time']));$m=max(0,$e-$s);
+  $s=max(mins($in),mins($O['start_time']));$e=min(mins($out),mins($O['end_time']),mins(OT_LATEST));$m=max(0,$e-$s);
   if(date('N',strtotime($O['work_date']))>=6)$m=max(0,$m-max(0,min($e,mins(ot_set('break_to','14:00')))-max($s,mins(ot_set('break_from','13:00')))));   // weekend: no lunch
   return round($m/60,2);
 }
@@ -24,8 +25,10 @@ function ot_post($me,$url){   // apply or cancel; returns an error message, or r
       $d=$_POST['d']??'';$s=$_POST['s']??'';$t=$_POST['t']??'';$r=mb_substr(trim($_POST['r']??''),0,200);
       $time='/^([01]\d|2[0-3]):[0-5]\d$/';
       if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$d)||$d<date('Y-m-d'))return 'Choose today or a later date';
-      if(!preg_match($time,$s)||!preg_match($time,$t)||$t<=$s)return 'End time must be after start time (before midnight)';
+      if(!preg_match($time,$s)||!preg_match($time,$t)||$t<=$s)return 'End time must be after start time';
+      if($t>OT_LATEST)return 'Overtime limit until 10 p.m';
       if(date('N',strtotime($d))<6&&$s<ot_set('work_end',WORK_END))return 'On a working day, OT can only start after work ends ('.ot_set('work_end',WORK_END).')';
+      if(strtotime("$d $s")<time()+3600)return 'Apply at least 1 hour before OT starts';
       if($r==='')return 'Enter the reason for OT';
       if(rows(q("SELECT id FROM ot_requests WHERE user_id=? AND work_date=? AND status IN('Pending','Approved')",'is',$me['id'],$d)))return 'You already have an OT request for that date';
       q('INSERT INTO ot_requests(user_id,work_date,start_time,end_time,reason) VALUES(?,?,?,?,?)','issss',$me['id'],$d,$s,$t,$r);
@@ -47,10 +50,27 @@ function ot_decide($me){
   return 'Overtime '.strtolower($st);
 }
 function ot_page($uid){   // the applicant's screen?>
-<div class="card"><h2>Apply for Overtime</h2><form method="post"><?=csrf()?><input type="hidden" name="a" value="ot_apply">
+<div class="card"><h2>Apply for Overtime</h2><p class="warn" style="margin:-6px 0 4px;font-weight:600">Reminder: Apply for OT at least 1 hour before it starts.</p><form method="post"><?=csrf()?><input type="hidden" name="a" value="ot_apply">
 <div class="row"><div><label for="d">Date</label><input id="d" type="date" name="d" value="<?=date('Y-m-d')?>" required></div>
-<div><label for="s">Start</label><input id="s" type="time" name="s" value="<?=e(ot_set('work_end',WORK_END))?>" required></div>
-<div><label for="t">End</label><input id="t" type="time" name="t" required></div></div>
+<div><label for="s">Start</label><select id="s" name="s" required></select></div>
+<div><label for="t">End (latest 10 p.m)</label><select id="t" name="t" required></select></div></div>
+<script>
+(function(){var d=document.getElementById('d'),s=document.getElementById('s'),t=document.getElementById('t');
+var out=<?=(int)mins(ot_set('work_end',WORK_END))?>,max=<?=(int)mins(OT_LATEST)?>;
+function p(n){return ('0'+n).slice(-2);}
+function fill(el,from,to){var old=el.value;el.innerHTML='';
+  for(var m=from;m<=to;m=(Math.floor(m/30)+1)*30){var o=document.createElement('option'),h=Math.floor(m/60);
+    o.value=p(h)+':'+p(m%60);o.textContent=((h%12)||12)+':'+p(m%60)+(h>=12?' p.m':' a.m');el.appendChild(o);}
+  el.value=old;if(el.selectedIndex<0)el.selectedIndex=0;}
+function ends(){var v=s.value.split(':'),m=v[0]*60+ +v[1];fill(t,(Math.floor(m/30)+1)*30,max);}
+function starts(){var day=new Date(d.value+'T00:00').getDay();
+  fill(s,day===0||day===6?6*60:out,max-30);ends();
+  if(!s.options.length){var n=document.createElement('option');n.value='';n.textContent='No OT time: check End of Work in Settings';s.appendChild(n);}}
+function warn(){s.setCustomValidity(new Date(d.value+'T'+s.value)-Date.now()<3600000?'Apply at least 1 hour before OT starts':'');}
+d.addEventListener('change',function(){starts();warn();});s.addEventListener('change',function(){ends();warn();});
+s.form.querySelector('.btn').addEventListener('click',warn);starts();
+})();
+</script>
 <label for="r">Reason</label><textarea id="r" name="r" rows="3" maxlength="200" required></textarea>
 <button class="btn">Submit OT request</button></form></div>
 <?php ot_list('o.user_id='.(int)$uid,'My Overtime','own');

@@ -11,7 +11,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if(!preg_match('/^[A-Za-z0-9._-]{3,30}$/',$un))$msg='Username must be 3 to 30 letters, numbers, dot, dash or underscore';
     elseif(rows(q('SELECT id FROM users WHERE username=? AND id<>?','si',$un,$me['id'])))$msg='That username is already taken';
     else{q('UPDATE users SET username=? WHERE id=?','si',$un,$me['id']);$_SESSION['flash']='Username changed. Use the new one next time you log in.';header('Location: staff.php?p=settings');exit;}
-  }else $msg=leave_post($me,$LT,'staff.php?p=apply','staff.php?p=mine');
+  }elseif(in_array($_POST['a']??'',['ot_apply','ot_cancel'],true))$msg=ot_post($me,'staff.php?p=ot');
+  else $msg=leave_post($me,$LT,'staff.php?p=apply','staff.php?p=mine');
 }
 function acct_card($uid){$U=rows(q('SELECT name,username FROM users WHERE id=?','i',$uid))[0]??null;if(!$U)return;?>
 <div class="card" style="max-width:520px;margin:24px auto">
@@ -23,9 +24,9 @@ function acct_card($uid){$U=rows(q('SELECT name,username FROM users WHERE id=?',
 <button class="btn">Save username</button></form></div>
 <?php }
 if(!empty($_SESSION['flash'])){$msg=$_SESSION['flash'];unset($_SESSION['flash']);}
-head('Staff','staff.php',['apply'=>'Apply for Leave','mine'=>'My Records','settings'=>'Settings'],$p);
+head('Staff','staff.php',['apply'=>'Apply for Leave','ot'=>'Overtime','mine'=>'My Records','settings'=>'Settings'],$p);
 if($msg)echo '<div class="msg">'.e($msg).'</div>';
-if($p==='settings'){acct_card($me['id']);}elseif($p==='apply'){bal_card($me['id']);leave_form($LT,$me['role'],'staff.php?lt=1');}else{
+if($p==='ot'){ot_page($me['id']);}elseif($p==='settings'){acct_card($me['id']);}elseif($p==='apply'){bal_card($me['id']);leave_form($LT,$me['role'],'staff.php?lt=1');}else{
 
  // attendance this month + approved half-day leave of that date (lh = AM or PM)
  $A=null;

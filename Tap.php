@@ -61,7 +61,7 @@ if(!$U){                                         // unknown card: maybe the admi
 
 $u=$U['name'];
 if(!is_current($U,$today))die('Account inactive '.$u);
-if($nm>=mins($S['office_close']))die('Office closed '.$u);
+
 
 // approved half-day leave for this person today: AM = morning off, PM = afternoon off
 $half=null;
@@ -69,22 +69,27 @@ try{$half=rows(q("SELECT half FROM leave_requests WHERE user_id=? AND status='Ap
 $bf=mins($S['break_from']);$bt=mins($S['break_to']);
 
 $r=rows(q('SELECT * FROM attendance WHERE work_date=? AND user_id=?','si',$today,$U['id']))[0]??null;
+$O=ot_approved($U['id'],$today);$rest=date('N',$ts)>=6;
+// after office closing, only approved OT may tap: to clock out, or to start weekend OT
+if($nm>=mins($S['office_close'])&&!($O&&($r?!$r['clock_out']:($rest&&$nm<mins($O['end_time'])))))die('Office closed '.$u);
 if(!$r){                                                   // CLOCK IN (first tap of the day)
   if($nm<mins($S['clock_in_from']))die('Too early to clock in '.$u);
   $lateAfter=($half==='AM'?$bt:mins($S['work_start']))+(int)$S['grace'];   // morning off: on time until the afternoon starts
-  $st=$nm<=$lateAfter?'On Time':'Late';
+  $st=($nm<=$lateAfter||($rest&&$O))?'On Time':'Late';
   q('INSERT INTO attendance(work_date,card_id,user_id,clock_in,in_status) VALUES(?,?,?,?,?)','ssiss',$today,$uid!==''?$uid:$txt,$U['id'],$now,$st);
   die("CLOCK IN OK $u ($st) $now");
 }
 if($r['clock_out'])die("Already clocked out today $u");
 $outFrom=mins($S['clock_out_from']);$endT=mins($S['work_end']);
 if($half==='PM'){$outFrom=min($outFrom,$bf);$endT=min($endT,$bf);}   // afternoon off: may leave at the break
+if($rest&&$O)$outFrom=0;                                // weekend OT: may leave any time
 if($nm<$outFrom||$nm-mins($r['clock_in'])<MIN_GAP)die("Already clocked in $u (out from ".sprintf('%02d:%02d',intdiv($outFrom,60),$outFrom%60).")");
+if($rest&&$O)$endT=0;
 $os=$nm<$endT?'Early Leave':'Normal';                        // CLOCK OUT (second tap, only after the clock-out time)
 $in=mins($r['clock_in']);
 $worked=max(0,$nm-$in-max(0,min($nm,$bt)-max($in,$bf)));     // time at work, minus the lunch break
 $h=round($worked/60,2);
-$ot=round(max(0,$nm-max(mins($S['work_end']),$in))/60,2);    // time after the end of work
+$ot=ot_hours($O,$r['clock_in'],$now);                        // only approved OT counts
 try{q('UPDATE attendance SET clock_out=?,out_status=?,hours=?,overtime=? WHERE id=?','ssddi',$now,$os,$h,$ot,$r['id']);}
 catch(mysqli_sql_exception $x){q('UPDATE attendance SET clock_out=?,out_status=?,hours=? WHERE id=?','ssdi',$now,$os,$h,$r['id']);}
 echo "CLOCK OUT OK $u ($os) $now";

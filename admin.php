@@ -8,6 +8,7 @@ if(isset($_GET['doc'])){   // a document can be opened by its owner or by someon
 $p=$_GET['p']??'live';$today=date('Y-m-d');$msg='';
 $LTa=rows(q('SELECT code,name FROM leave_types WHERE active=1 ORDER BY sort,code'));$myrole=$_SESSION['u']['role'];
 if($_SERVER['REQUEST_METHOD']==='POST'&&$p==='myleave'&&in_array($myrole,LEAVE_ROLES,true))$msg=leave_post($_SESSION['u'],$LTa,'admin.php?p=myleave','admin.php?p=myleave');   // my own leave
+if($_SERVER['REQUEST_METHOD']==='POST'&&$p==='myot'&&in_array($myrole,LEAVE_ROLES,true))$msg=ot_post($_SESSION['u'],'admin.php?p=myot');
 if($_SERVER['REQUEST_METHOD']==='POST'){chk();
   $a=$_POST['a']??'';
   if($a==='decide'&&in_array($_POST['s']??'',['Approved','Rejected'],true)){
@@ -17,6 +18,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){chk();
     try{$d=q("UPDATE leave_requests SET status=?,admin_remark=NULLIF(?,'') WHERE id=? AND status='Pending'",'ssi',$_POST['s'],mb_substr(trim($_POST['remark']??''),0,200),(int)$_POST['id']);
       $msg=$d->affected_rows?'Leave '.strtolower($_POST['s']):'This request is no longer pending';}
     catch(mysqli_sql_exception $x){$msg='Run update7.sql in phpMyAdmin first';}}}
+  if($a==='ot_decide')$msg=ot_decide($_SESSION['u']);
   if($a==='lt_add'){
     $c=strtoupper(trim($_POST['code']??''));$nm=trim($_POST['lname']??'');
     if(!preg_match('/^[A-Z0-9]{2,10}$/',$c)||$nm==='')$msg='Enter a short code (2 to 10 letters or numbers) and a name';
@@ -149,6 +151,12 @@ if(!$G)echo '<tr><td colspan="'.(13+count($cols)).'" class="mut">'.($isS?'No sta
 <?php }}
 
 if($p==='myleave'&&in_array($myrole,LEAVE_ROLES,true)){bal_card($_SESSION['u']['id']);leave_form($LTa,$myrole,'');leave_table($_SESSION['u']['id']);}
+if($p==='myot'&&in_array($myrole,LEAVE_ROLES,true))ot_page($_SESSION['u']['id']);
+if($p==='ot'){
+  $in="'".implode("','",req_roles($myrole))."'";$w="u.role IN ($in) AND o.user_id<>".(int)$_SESSION['u']['id'];
+  ot_list("$w AND o.status='Pending'",'Overtime Requests','decide');
+  ot_list("$w AND o.status<>'Pending'",'Overtime History','history');
+}
 if($p==='leaves'){
   $vr=req_roles($myrole);   // only requests this role is allowed to decide
   $R=array_values(array_filter(rows(q("SELECT l.*,u.name,u.role urole FROM leave_requests l JOIN users u ON u.id=l.user_id ORDER BY l.id DESC")),fn($l)=>in_array($l['urole'],$vr,true)&&(int)$l['user_id']!==(int)$_SESSION['u']['id']));?>

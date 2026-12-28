@@ -7,7 +7,7 @@ const WORK_START='09:00', WORK_END='17:00';
 const OFFICE_CLOSE='18:00';                // no taps accepted from this time
 const LATE_GRACE=0, EARLIEST='06:00', MIN_GAP=1;   // minutes / time
 date_default_timezone_set('Asia/Kuala_Lumpur');
-const ADMIN_TABS=['live'=>'Live Today','report'=>'Reports','leaves'=>'Leave Requests','manage_staff.php'=>'Manage Staff','manage_rfid.php'=>'Manage RFID'];
+const ADMIN_TABS=['live'=>'Live Today','report'=>'Reports','leaves'=>'Leave Requests','ot'=>'Overtime','manage_staff.php'=>'Manage Staff','manage_rfid.php'=>'Manage RFID'];
 
 // ===== ROLES =====
 const ROLE_LABELS=['super_admin'=>'Super Admin','admin'=>'Admin','ceo'=>'CEO','manager'=>'Department Manager','hr'=>'HR Manager','staff'=>'Staff'];
@@ -37,7 +37,7 @@ function need($role){
   $ok=$r!==null&&($role==='admin'?in_array($r,ADMIN_ROLES,true):($role==='full'?in_array($r,FULL_ROLES,true):$r===$role));
   if(!$ok){header('Location: '.($r!==null&&in_array($r,ADMIN_ROLES,true)?'admin.php':'index.php'));exit;}   // logged-in admin roles without permission go back to the admin page, not the login page
 }
-function admin_tabs(){$t=[];foreach(ADMIN_TABS as $k=>$l){if($k==='leaves'&&in_array($_SESSION['u']['role']??'',LEAVE_ROLES,true))$t['myleave']='My Leave';$t[$k]=$l;}return $t+(is_full()?['settings.php'=>'Settings']:[]);}
+function admin_tabs(){$t=[];foreach(ADMIN_TABS as $k=>$l){if($k==='leaves'&&in_array($_SESSION['u']['role']??'',LEAVE_ROLES,true))$t['myleave']='My Leave';if($k==='ot'){if(in_array($_SESSION['u']['role']??'',LEAVE_ROLES,true))$t['myot']='My Overtime';$n=ot_pending();if($n)$l.=" ($n)";}$t[$k]=$l;}return $t+(is_full()?['settings.php'=>'Settings']:[]);}
 function csrf(){if(empty($_SESSION['t']))$_SESSION['t']=bin2hex(random_bytes(16));return '<input type="hidden" name="t" value="'.$_SESSION['t'].'">';}
 function chk(){if(!hash_equals($_SESSION['t']??'',$_POST['t']??''))die('Bad request');}
 function is_current($u,$d){return !empty($u['active'])&&(empty($u['start_date'])||$u['start_date']<=$d)&&(empty($u['end_date'])||$u['end_date']>=$d);}
@@ -259,3 +259,4 @@ document.addEventListener('DOMContentLoaded',function(){
 JS;
 }
 function foot(){echo '</main></body></html>';}
+require_once __DIR__.'/OT.php';

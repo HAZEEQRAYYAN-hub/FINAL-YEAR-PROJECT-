@@ -41,14 +41,13 @@ function ot_post($me,$url){   // apply or cancel; returns an error message, or r
       q("UPDATE ot_requests SET status='Cancelled' WHERE id=? AND user_id=? AND status='Pending'",'ii',(int)($_POST['id']??0),$me['id']);
       $_SESSION['flash']='OT request cancelled';
     }else{
-      $d=$_POST['d']??'';$s=$_POST['s']??'';$t=$_POST['t']??'';$r=mb_substr(trim($_POST['r']??''),0,200);
+      $d=$_POST['d']??'';$s=$_POST['s']??'';$t=$_POST['te']??'';$r=mb_substr(trim($_POST['r']??''),0,200);
       $time='/^([01]\d|2[0-3]):[0-5]\d$/';
       if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$d)||$d<date('Y-m-d'))return 'Choose today or a later date';
       if(!preg_match($time,$s)||!preg_match($time,$t)||$t<=$s)return 'End time must be after start time';
       if($t>OT_LATEST)return 'Overtime limit until 10 p.m';
       if(date('N',strtotime($d))<6&&$s<ot_set('work_end',WORK_END))return 'On a working day, OT can only start after work ends ('.ot_set('work_end',WORK_END).')';
       if(strtotime("$d $s")<time()+3600)return 'Apply at least 1 hour before OT starts';
-      if($r==='')return 'Enter the reason for OT';
       if(rows(q("SELECT id FROM ot_requests WHERE user_id=? AND work_date=? AND status IN('Pending','Approved')",'is',$me['id'],$d)))return 'You already have an OT request for that date';
       q('INSERT INTO ot_requests(user_id,work_date,start_time,end_time,reason) VALUES(?,?,?,?,?)','issss',$me['id'],$d,$s,$t,$r);
       $_SESSION['flash']='OT request submitted';
@@ -72,7 +71,7 @@ function ot_page($uid){   // the applicant's screen?>
 <div class="card"><h2>Apply for Overtime</h2><p class="warn" style="margin:-6px 0 4px;font-weight:600">Reminder: Apply for OT at least 1 hour before it starts.</p><form method="post"><?=csrf()?><input type="hidden" name="a" value="ot_apply">
 <div class="row"><div><label for="d">Date</label><input id="d" type="date" name="d" value="<?=date('Y-m-d')?>" required></div>
 <div><label for="s">Start</label><select id="s" name="s" required></select></div>
-<div><label for="t">End (latest 10 p.m)</label><select id="t" name="t" required></select></div></div>
+<div><label for="t">End (latest 10 p.m)</label><select id="t" name="te" required></select></div></div>
 <script>
 (function(){var d=document.getElementById('d'),s=document.getElementById('s'),t=document.getElementById('t');
 var out=<?=(int)mins(ot_set('work_end',WORK_END))?>,max=<?=(int)mins(OT_LATEST)?>;
@@ -90,7 +89,7 @@ d.addEventListener('change',function(){starts();warn();});s.addEventListener('ch
 s.form.querySelector('.btn').addEventListener('click',warn);starts();
 })();
 </script>
-<label for="r">Reason</label><textarea id="r" name="r" rows="3" maxlength="200" required></textarea>
+<label for="r">Reason (optional)</label><textarea id="r" name="r" rows="3" maxlength="200"></textarea>
 <button class="btn">Submit OT request</button></form></div>
 <?php ot_list('o.user_id='.(int)$uid,'My Overtime','own');
 }
@@ -102,7 +101,7 @@ function ot_list($where,$title,$mode){   // $mode: own, decide, history ($where 
     $hid=csrf().'<input type="hidden" name="id" value="'.(int)$o['id'].'">';
     if($mode==='own'&&$o['status']==='Pending')$b='<form class="i" method="post">'.$hid.'<input type="hidden" name="a" value="ot_cancel"><button class="btn s x">Cancel</button></form>';
     if($mode==='decide')$b='<form class="i" method="post">'.$hid.'<input type="hidden" name="a" value="ot_decide"><input name="remark" maxlength="200" placeholder="Remark (optional)" style="width:160px;margin-right:8px"><button class="btn s" name="s" value="Approved">Approve</button><button class="btn s x" name="s" value="Rejected">Reject</button></form>';
-    echo '<tr><td>'.e($o['name']).'</td><td>'.date('d/m/Y',strtotime($o['work_date'])).'</td><td>'.substr($o['start_time'],0,5).' - '.substr($o['end_time'],0,5).'</td><td style="white-space:normal">'.e($o['reason']).'</td><td>'.pill($o['status']).'</td><td style="white-space:normal">'.e($o['remark']?:'-').'</td><td>'.$b.'</td></tr>';}
+    echo '<tr><td>'.e($o['name']).'</td><td>'.date('d/m/Y',strtotime($o['work_date'])).'</td><td>'.substr($o['start_time'],0,5).' - '.substr($o['end_time'],0,5).'</td><td style="white-space:normal">'.e($o['reason']?:'-').'</td><td>'.pill($o['status']).'</td><td style="white-space:normal">'.e($o['remark']?:'-').'</td><td>'.$b.'</td></tr>';}
   if(!$L)echo '<tr><td colspan="7" class="mut">No overtime requests.</td></tr>';
   echo '</table></div></div>';
   if($mode==='history')ot_missing();

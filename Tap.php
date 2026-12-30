@@ -70,8 +70,8 @@ $bf=mins($S['break_from']);$bt=mins($S['break_to']);
 
 $r=rows(q('SELECT * FROM attendance WHERE work_date=? AND user_id=?','si',$today,$U['id']))[0]??null;
 $O=ot_approved($U['id'],$today);$rest=date('N',$ts)>=6;
-// after office closing, only approved OT may tap: to clock out, or to start weekend OT
-if($nm>=mins($S['office_close'])&&!($O&&($r?!$r['clock_out']:($rest&&$nm<mins($O['end_time'])))))die('Office closed '.$u);
+// after office closing: anyone still clocked in may clock out; a new clock in needs approved weekend OT
+if($nm>=mins($S['office_close'])&&!($r?!$r['clock_out']:($O&&$rest&&$nm<mins($O['end_time']))))die('Office closed '.$u);
 if(!$r){                                                   // CLOCK IN (first tap of the day)
   if($nm<mins($S['clock_in_from']))die('Too early to clock in '.$u);
   $lateAfter=($half==='AM'?$bt:mins($S['work_start']))+(int)$S['grace'];   // morning off: on time until the afternoon starts
@@ -92,4 +92,5 @@ $h=round($worked/60,2);
 $ot=ot_hours($O,$r['clock_in'],$now);                        // only approved OT counts
 try{q('UPDATE attendance SET clock_out=?,out_status=?,hours=?,overtime=? WHERE id=?','ssddi',$now,$os,$h,$ot,$r['id']);}
 catch(mysqli_sql_exception $x){q('UPDATE attendance SET clock_out=?,out_status=?,hours=? WHERE id=?','ssdi',$now,$os,$h,$r['id']);}
+if(!$O)ot_detect($U['id'],$today,$r['clock_in'],$now);
 echo "CLOCK OUT OK $u ($os) $now";

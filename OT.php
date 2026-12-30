@@ -1,5 +1,6 @@
 <?php
 // Overtime (OT): request, approve, and count only approved OT
+const OT_AUTO_AFTER=60;    // no request: detect OT when clock out is this many minutes after work ends
 const OT_LATEST='22:00';   // OT cannot end later than this (10 p.m.)
 function ot_set($k,$def){try{return rows(q('SELECT v FROM settings WHERE k=?','s',$k))[0]['v']??$def;}catch(mysqli_sql_exception $x){return $def;}}
 function ot_approved($uid,$date){
@@ -10,6 +11,24 @@ function ot_hours($O,$in,$out){   // hours actually worked inside the approved O
   $s=max(mins($in),mins($O['start_time']));$e=min(mins($out),mins($O['end_time']),mins(OT_LATEST));$m=max(0,$e-$s);
   if(date('N',strtotime($O['work_date']))>=6)$m=max(0,$m-max(0,min($e,mins(ot_set('break_to','14:00')))-max($s,mins(ot_set('break_from','13:00')))));   // weekend: no lunch
   return round($m/60,2);
+}
+function ot_detect($uid,$date,$in,$out){   // no request: create a Pending record for the manager to check
+  $start=date('N',strtotime($date))>=6?mins($in):mins(ot_set('work_end',WORK_END));   // weekend: from clock in
+  $end=min(mins($out),mins(OT_LATEST));
+  if($end-max($start,mins($in))<OT_AUTO_AFTER)return;
+  $f=fn($m)=>sprintf('%02d:%02d',intdiv($m,60),$m%60);
+  try{
+    if(rows(q("SELECT id FROM ot_requests WHERE user_id=? AND work_date=? AND status<>'Cancelled'",'is',$uid,$date)))return;
+    q('INSERT INTO ot_requests(user_id,work_date,start_time,end_time,reason) VALUES(?,?,?,?,?)','issss',$uid,$date,$f($start),$f($end),'Auto detected from clock out');
+  }catch(mysqli_sql_exception $x){}
+}
+function ot_missing(){   // earlier days this month with a clock in but no clock out (no OT is counted)
+  $u=$_SESSION['u'];$R=req_roles($u['role']);if(!$R)return;
+  $L=rows(q("SELECT x.name,a.work_date,a.clock_in FROM attendance a JOIN users x ON x.id=a.user_id WHERE a.clock_out IS NULL AND a.work_date>=? AND a.work_date<? AND a.user_id<>? AND x.role IN ('".implode("','",$R)."') ORDER BY a.work_date DESC",'ssi',date('Y-m-01'),date('Y-m-d'),(int)$u['id']));
+  echo '<div class="card"><h2>Missing Clock Out (This Month)</h2><div class="wrap"><table><tr><th>Name</th><th>Date</th><th>Clock in</th></tr>';
+  foreach($L as $a)echo '<tr><td>'.e($a['name']).'</td><td>'.date('d/m/Y',strtotime($a['work_date'])).'</td><td>'.e($a['clock_in']).'</td></tr>';
+  if(!$L)echo '<tr><td colspan="3" class="mut">None.</td></tr>';
+  echo '</table></div></div>';
 }
 function ot_pending(){
   $u=$_SESSION['u']??null;$R=$u?req_roles($u['role']):[];if(!$R)return 0;
@@ -86,4 +105,5 @@ function ot_list($where,$title,$mode){   // $mode: own, decide, history ($where 
     echo '<tr><td>'.e($o['name']).'</td><td>'.date('d/m/Y',strtotime($o['work_date'])).'</td><td>'.substr($o['start_time'],0,5).' - '.substr($o['end_time'],0,5).'</td><td style="white-space:normal">'.e($o['reason']).'</td><td>'.pill($o['status']).'</td><td style="white-space:normal">'.e($o['remark']?:'-').'</td><td>'.$b.'</td></tr>';}
   if(!$L)echo '<tr><td colspan="7" class="mut">No overtime requests.</td></tr>';
   echo '</table></div></div>';
+  if($mode==='history')ot_missing();
 }

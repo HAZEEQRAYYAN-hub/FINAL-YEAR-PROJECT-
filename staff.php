@@ -54,6 +54,6 @@ if($p==='ot'){ot_page($me['id']);}elseif($p==='settings'){acct_card($me['id']);}
 <div class="card"><h2>My Attendance This Month</h2>
 <p class="mut">Total worked: <b><?=round($th,2)?></b> hours (lunch break taken out). Overtime: <b><?=round($to,2)?></b> hours. Full days: <b><?=$nf?></b>, half days: <b><?=$nh?></b>.</p>
 <div class="wrap"><table><tr><th>Date</th><th>In</th><th>Out</th><th>In status</th><th>Out status</th><th>Hours</th><th>Overtime</th><th>Day</th></tr>
-<?php foreach($A as $a)echo '<tr><td>'.$a['work_date'].'</td><td>'.$a['clock_in'].'</td><td>'.($a['clock_out']?:'-').'</td><td>'.pill((string)$a['in_status']).'</td><td>'.($a['out_status']?pill($a['out_status']):'-').'</td><td>'.($a['hours']??'-').'</td><td>'.($a['clock_out']?e($a['overtime']??0):'-').'</td><td>'.$dt($a).'</td></tr>';
+<?php foreach($A as $a)echo '<tr><td>'.$a['work_date'].'</td><td>'.$a['clock_in'].'</td><td>'.($a['clock_out']?:($a['work_date']<date('Y-m-d')?'<span class="p bad">Missing clock out</span>':'-')).'</td><td>'.pill((string)$a['in_status']).'</td><td>'.($a['out_status']?pill($a['out_status']):'-').'</td><td>'.($a['hours']??'-').'</td><td>'.($a['clock_out']?e($a['overtime']??0):'-').'</td><td>'.$dt($a).'</td></tr>';
 if(!$A)echo '<tr><td colspan="8" class="mut">No attendance recorded this month.</td></tr>';?></table></div></div>
 <?php }foot();

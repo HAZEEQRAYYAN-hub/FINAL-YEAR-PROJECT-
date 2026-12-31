@@ -38,7 +38,9 @@ foreach($R as &$r){
 $last=rows(q("SELECT u.name,a.clock_in,a.clock_out FROM attendance a JOIN users u ON u.id=a.user_id WHERE a.work_date=? ORDER BY GREATEST(a.clock_in,COALESCE(a.clock_out,'00:00:00')) DESC LIMIT 1",'s',$today))[0]??null;
 $pend=pending_count();
 echo json_encode([
-  'time'=>date('H:i:s'),'rows'=>$R,'last'=>$last,'pending'=>$pend,
+  'time'=>date('H:i:s'),
+  'half_start'=>date('g:i a',mktime(0,$bt)),'half_end'=>date('g:i a',mktime(0,$bf)),   // lunch times from Settings
+  'half_start_24'=>sprintf('%02d:%02d:00',intdiv($bt,60),$bt%60),'rows'=>$R,'last'=>$last,'pending'=>$pend,
   'in'=>count(array_filter($R,fn($r)=>$r['clock_in']&&!$r['clock_out'])),
   'late'=>count(array_filter($R,fn($r)=>$r['in_status']==='Late')),
 ]);

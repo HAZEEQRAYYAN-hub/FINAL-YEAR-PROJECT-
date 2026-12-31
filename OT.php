@@ -3,6 +3,9 @@
 const OT_AUTO_AFTER=60;    // no request: detect OT when clock out is this many minutes after work ends
 const OT_LATEST='22:00';   // OT cannot end later than this (10 p.m.)
 function ot_set($k,$def){try{return rows(q('SELECT v FROM settings WHERE k=?','s',$k))[0]['v']??$def;}catch(mysqli_sql_exception $x){return $def;}}
+function ot_start(){   // weekday OT starts at the later of End of Work and Clock out Opens (Settings page)
+  return max(ot_set('work_end',WORK_END),ot_set('clock_out_from',WORK_END));
+}
 function ot_approved($uid,$date){
   try{return rows(q("SELECT * FROM ot_requests WHERE user_id=? AND work_date=? AND status='Approved' LIMIT 1",'is',$uid,$date))[0]??null;}catch(mysqli_sql_exception $x){return null;}
 }
@@ -13,7 +16,7 @@ function ot_hours($O,$in,$out){   // hours actually worked inside the approved O
   return round($m/60,2);
 }
 function ot_detect($uid,$date,$in,$out){   // no request: create a Pending record for the manager to check
-  $start=date('N',strtotime($date))>=6?mins($in):mins(ot_set('work_end',WORK_END));   // weekend: from clock in
+  $start=date('N',strtotime($date))>=6?mins($in):mins(ot_start());   // weekend: from clock in
   $end=min(mins($out),mins(OT_LATEST));
   if($end-max($start,mins($in))<OT_AUTO_AFTER)return;
   $f=fn($m)=>sprintf('%02d:%02d',intdiv($m,60),$m%60);
@@ -46,7 +49,7 @@ function ot_post($me,$url){   // apply or cancel; returns an error message, or r
       if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$d)||$d<date('Y-m-d'))return 'Choose today or a later date';
       if(!preg_match($time,$s)||!preg_match($time,$t)||$t<=$s)return 'End time must be after start time';
       if($t>OT_LATEST)return 'Overtime limit until 10 p.m';
-      if(date('N',strtotime($d))<6&&$s<ot_set('work_end',WORK_END))return 'On a working day, OT can only start after work ends ('.ot_set('work_end',WORK_END).')';
+      if(date('N',strtotime($d))<6&&$s<ot_start())return 'On a working day, OT can only start after work ends ('.ot_start().')';
       if(strtotime("$d $s")<time()+3600)return 'Apply at least 1 hour before OT starts';
       if(rows(q("SELECT id FROM ot_requests WHERE user_id=? AND work_date=? AND status IN('Pending','Approved')",'is',$me['id'],$d)))return 'You already have an OT request for that date';
       q('INSERT INTO ot_requests(user_id,work_date,start_time,end_time,reason) VALUES(?,?,?,?,?)','issss',$me['id'],$d,$s,$t,$r);
@@ -74,7 +77,7 @@ function ot_page($uid){   // the applicant's screen?>
 <div><label for="t">End (latest 10 p.m)</label><select id="t" name="te" required></select></div></div>
 <script>
 (function(){var d=document.getElementById('d'),s=document.getElementById('s'),t=document.getElementById('t');
-var out=<?=(int)mins(ot_set('work_end',WORK_END))?>,max=<?=(int)mins(OT_LATEST)?>;
+var out=<?=(int)mins(ot_start())?>,max=<?=(int)mins(OT_LATEST)?>;
 function p(n){return ('0'+n).slice(-2);}
 function fill(el,from,to){var old=el.value;el.innerHTML='';
   for(var m=from;m<=to;m=(Math.floor(m/30)+1)*30){var o=document.createElement('option'),h=Math.floor(m/60);
@@ -85,8 +88,13 @@ function starts(){var day=new Date(d.value+'T00:00').getDay();
   fill(s,day===0||day===6?6*60:out,max-30);ends();
   if(!s.options.length){var n=document.createElement('option');n.value='';n.textContent='No OT time: check End of Work in Settings';s.appendChild(n);}}
 function warn(){s.setCustomValidity(new Date(d.value+'T'+s.value)-Date.now()<3600000?'Apply at least 1 hour before OT starts':'');}
+setInterval(async function(){try{   // admin changed the Settings: update the times without a refresh
+  var h=await (await fetch(location.href,{cache:'no-store'})).text(),m=/var out=(\d+),/.exec(h);
+  if(m&&+m[1]!==out){out=+m[1];starts();}
+}catch(e){}},5000);
 d.addEventListener('change',function(){starts();warn();});s.addEventListener('change',function(){ends();warn();});
-s.form.querySelector('.btn').addEventListener('click',warn);starts();
+starts();   // fill today's times as soon as the page opens
+s.form.addEventListener('click',function(e){if(e.target.closest('.btn'))warn();});   // the button is further down the page
 })();
 </script>
 <label for="r">Reason (optional)</label><textarea id="r" name="r" rows="3" maxlength="200"></textarea>

@@ -58,7 +58,7 @@ head('Admin','admin.php',admin_tabs(),$p);
 if($msg)echo '<div class="msg">'.e($msg).'</div>';
 
 if($p==='live'){?>
-<style>@keyframes fl{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--pri) 70%,transparent)}100%{box-shadow:0 0 0 22px color-mix(in srgb,var(--pri) 0%,transparent)}}#last.flash{animation:fl 1.4s}#tb1,#tb2{table-layout:fixed;width:100%}#tb1 th:first-child,#tb2 th:first-child{width:28%}#tb1 th:not(:first-child),#tb2 th:not(:first-child){width:18%}#tb1 td,#tb2 td{overflow:hidden;text-overflow:ellipsis}</style>
+<style>@keyframes fl{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--pri) 70%,transparent)}100%{box-shadow:0 0 0 22px color-mix(in srgb,var(--pri) 0%,transparent)}}#last.flash{animation:fl 1.4s}#tb1,#tb2{table-layout:fixed;width:100%}#tb1 th:first-child,#tb2 th:first-child{width:22%}#tb1 th:not(:first-child),#tb2 th:not(:first-child){width:18%}#tb1 th:nth-child(2),#tb1 th:nth-child(3),#tb2 th:nth-child(2),#tb2 th:nth-child(3){width:24%}#tb1 th:nth-child(4),#tb2 th:nth-child(4){width:14%}#tb1 th:nth-child(5),#tb2 th:nth-child(5){width:16%}#tb1 td,#tb2 td{white-space:normal;overflow-wrap:break-word}</style>
 <div class="card" id="last" style="display:none"><h2>Latest scan</h2><div id="lastTxt" style="font-size:20px;font-weight:600"></div></div>
 <div class="stats" id="stats"></div>
 <div class="card"><h2>Management <span class="mut" id="lt" style="font-size:13px;margin-left:16px;font-weight:500"></span></h2><p class="mut" style="margin:-8px 0 12px;font-size:13px">CEO, HR Manager, Department Manager</p><div class="wrap"><table id="tb1"></table></div></div>
@@ -77,7 +77,7 @@ async function go(){
     document.getElementById('lt').textContent='Updated '+r.time+' (live, every 2 seconds)';
     const RL={ceo:'CEO',manager:'Department Manager',hr:'HR Manager'};
     const head='<tr><th>Name</th><th>Clock in</th><th>Clock out</th><th>Worked</th><th>Status</th></tr>';
-    const row=x=>'<tr><td>'+esc(x.name)+(RL[x.role]?' <span class="mut">('+RL[x.role]+')</span>':'')+'</td><td>'+(x.clock_in||'-')+'</td><td>'+(x.clock_out||'-')+'</td><td>'+(x.worked||'-')+'</td><td><span class="p '+cls(x.st)+'">'+esc(x.st)+'</span></td></tr>';
+    const row=x=>'<tr><td>'+esc(x.name)+(RL[x.role]?' <span class="mut">('+RL[x.role]+')</span>':'')+'</td><td>'+(x.clock_in||'-')+(x.lh==='AM'?'<br><span class="warn">Half day: starts '+r.half_start+'</span>'+(x.clock_in&&x.clock_in<r.half_start_24?'<br><span class="mut">Came in during leave</span>':''):'')+'</td><td>'+(x.clock_out||'-')+(x.lh==='PM'?'<br><span class="warn">Half day: leaves '+r.half_end+'</span>':'')+'</td><td>'+(x.worked||'-')+'</td><td><span class="p '+cls(x.st)+'">'+esc(x.st)+'</span>'+'</td></tr>';
     const fill=(id,list,none)=>{document.getElementById(id).innerHTML=head+(list.length?list.map(row).join(''):'<tr><td colspan="5" class="mut">'+none+'</td></tr>')};
     fill('tb1',r.rows.filter(x=>x.role!=='staff'),'No management yet.');
     fill('tb2',r.rows.filter(x=>x.role==='staff'),'No staff yet.');

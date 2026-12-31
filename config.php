@@ -259,5 +259,7 @@ document.addEventListener('DOMContentLoaded',function(){
 </script>
 JS;
 }
-function foot(){echo '</main></body></html>';}
+function foot(){
+  if(in_array($_SESSION['u']['role']??'',ADMIN_ROLES,true)&&basename($_SERVER['SCRIPT_NAME'])!=='staff.php')echo '<script src="notify.js"></script>';   // live notifications for management
+  echo '</main></body></html>';}
 require_once __DIR__.'/OT.php';

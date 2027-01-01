@@ -153,7 +153,7 @@ if(!$G)echo '<tr><td colspan="'.(13+count($cols)).'" class="mut">'.($isS?'No sta
 if($p==='myleave'&&in_array($myrole,LEAVE_ROLES,true)){bal_card($_SESSION['u']['id']);leave_form($LTa,$myrole,'');leave_table($_SESSION['u']['id']);}
 if($p==='myot'&&in_array($myrole,LEAVE_ROLES,true))ot_page($_SESSION['u']['id']);
 if($p==='ot'){
-  $in="'".implode("','",req_roles($myrole))."'";$w="u.role IN ($in) AND o.user_id<>".(int)$_SESSION['u']['id'];
+  $in="'".implode("','",array_keys(APPROVERS))."'";$w="u.role IN ($in) AND o.user_id<>".(int)$_SESSION['u']['id'];
   ot_list("$w AND o.status='Pending'",'Overtime Requests','decide');
   ot_list("$w AND o.status<>'Pending'",'Overtime History','history');
 }

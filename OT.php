@@ -26,7 +26,7 @@ function ot_detect($uid,$date,$in,$out){   // no request: create a Pending recor
   }catch(mysqli_sql_exception $x){}
 }
 function ot_missing(){   // earlier days this month with a clock in but no clock out (no OT is counted)
-  $u=$_SESSION['u'];$R=req_roles($u['role']);if(!$R)return;
+  $u=$_SESSION['u'];$R=array_keys(APPROVERS);   // same list for admin and management
   $L=rows(q("SELECT x.name,a.work_date,a.clock_in FROM attendance a JOIN users x ON x.id=a.user_id WHERE a.clock_out IS NULL AND a.work_date>=? AND a.work_date<? AND a.user_id<>? AND x.role IN ('".implode("','",$R)."') ORDER BY a.work_date DESC",'ssi',date('Y-m-01'),date('Y-m-d'),(int)$u['id']));
   echo '<div class="card"><h2>Missing Clock Out (This Month)</h2><div class="wrap"><table><tr><th>Name</th><th>Date</th><th>Clock in</th></tr>';
   foreach($L as $a)echo '<tr><td>'.e($a['name']).'</td><td>'.date('d/m/Y',strtotime($a['work_date'])).'</td><td>'.e($a['clock_in']).'</td></tr>';
@@ -102,13 +102,14 @@ s.form.addEventListener('click',function(e){if(e.target.closest('.btn'))warn();}
 <?php ot_list('o.user_id='.(int)$uid,'My Overtime','own');
 }
 function ot_list($where,$title,$mode){   // $mode: own, decide, history ($where is built from our own values only)
-  try{$L=rows(q("SELECT o.*,u.name FROM ot_requests o JOIN users u ON u.id=o.user_id WHERE $where ORDER BY o.work_date DESC,o.id DESC"));}
+  try{$L=rows(q("SELECT o.*,u.name,u.role urole FROM ot_requests o JOIN users u ON u.id=o.user_id WHERE $where ORDER BY o.work_date DESC,o.id DESC"));}
   catch(mysqli_sql_exception $x){echo '<div class="msg">Run update_ot.sql in phpMyAdmin first.</div>';return;}
   echo '<div class="card"><h2>'.e($title).'</h2><div class="wrap"><table><tr><th>Name</th><th>Date</th><th>Time</th><th>Reason</th><th>Status</th><th>Remark</th><th></th></tr>';
   foreach($L as $o){$b='';
     $hid=csrf().'<input type="hidden" name="id" value="'.(int)$o['id'].'">';
     if($mode==='own'&&$o['status']==='Pending')$b='<form class="i" method="post">'.$hid.'<input type="hidden" name="a" value="ot_cancel"><button class="btn s x">Cancel</button></form>';
-    if($mode==='decide')$b='<form class="i" method="post">'.$hid.'<input type="hidden" name="a" value="ot_decide"><input name="remark" maxlength="200" placeholder="Remark (optional)" style="width:160px;margin-right:8px"><button class="btn s" name="s" value="Approved">Approve</button><button class="btn s x" name="s" value="Rejected">Reject</button></form>';
+    if($mode==='decide'&&!can_decide($_SESSION['u']['role'],$o['urole']))$b='<span class="mut">To be approved by '.e(approver_text($o['urole'])).'</span>';
+    elseif($mode==='decide')$b='<form class="i" method="post">'.$hid.'<input type="hidden" name="a" value="ot_decide"><input name="remark" maxlength="200" placeholder="Remark (optional)" style="width:160px;margin-right:8px"><button class="btn s" name="s" value="Approved">Approve</button><button class="btn s x" name="s" value="Rejected">Reject</button></form>';
     echo '<tr><td>'.e($o['name']).'</td><td>'.date('d/m/Y',strtotime($o['work_date'])).'</td><td>'.substr($o['start_time'],0,5).' - '.substr($o['end_time'],0,5).'</td><td style="white-space:normal">'.e($o['reason']?:'-').'</td><td>'.pill($o['status']).'</td><td style="white-space:normal">'.e($o['remark']?:'-').'</td><td>'.$b.'</td></tr>';}
   if(!$L)echo '<tr><td colspan="7" class="mut">No overtime requests.</td></tr>';
   echo '</table></div></div>';

@@ -94,7 +94,10 @@ foreach($P as $x){
   if($x['card_id']===null)$optsNew.='<option value="'.$x['id'].'">'.e($x['name']).'</option>';
   else $optsOld.='<option value="'.$x['id'].'">'.e($x['name']).' (card: '.e($x['card_id']).')</option>';
 }?>
-<?php if($SCN){?>
+<?php $v=in_array($_GET['v']??'',['cards','history'],true)?$_GET['v']:'register';
+subtabs('manage_rfid.php?v=',['register'=>'Register Card','cards'=>'Current Cards','history'=>'Card History'],$v);
+if($v==='register'){
+if($SCN){?>
 <div class="card"><h2>Scan the old card</h2>
 <p style="font-size:18px;font-weight:600">Tap the card you want to replace on the reader now...</p>
 <p class="mut">The system will show the name of the person who holds it. Time left: <b id="left"><?=max(0,strtotime($SCN['expires_at'])-time())?></b> seconds</p>
@@ -177,13 +180,16 @@ window.addEventListener('load',()=>setTimeout(()=>{const f=document.getElementBy
 <div><label for="ido">Full Name</label><select id="ido" name="id" required><?=$optsOld?></select></div>
 <div><label for="whyo">Reason</label><select id="whyo" name="why"><option>Damaged</option><option>Lost</option><option>Replaced</option></select></div></div>
 <button class="btn">Start</button></form></div>
-<?php }?>
+<?php }
+} if($v==='cards'){?>
 
 <div class="card"><h2>Current Cards</h2><div class="wrap"><table><tr><th>Name</th><th>Type</th><th>Card ID</th><th>Card</th></tr>
 <?php foreach($P as $x)echo '<tr><td>'.e($x['name']).'</td><td>'.e($x['staff_type']).'</td><td>'.e($x['card_id']?:'-').'</td><td>'.($x['card_id']?'<span class="p ok">Active</span>':'<span class="p bad">No card</span>').'</td></tr>';
 if(!$P)echo '<tr><td colspan="4" class="mut">No staff yet.</td></tr>';?></table></div></div>
 
+<?php } if($v==='history'){?>
 <div class="card"><h2>Card History</h2><div class="wrap"><table><tr><th>Date</th><th>Name</th><th>Old card</th><th>New card</th><th>Reason</th></tr>
 <?php foreach($H as $h)echo '<tr><td>'.e($h['changed_at']).'</td><td>'.e($h['name']).'</td><td>'.e($h['old_card']?:'-').'</td><td>'.e($h['new_card']?:'-').'</td><td>'.e($h['reason']).'</td></tr>';
 if(!$H)echo '<tr><td colspan="5" class="mut">No card changes yet.</td></tr>';?></table></div></div>
-<?php foot();
+<?php }
+foot();

@@ -164,13 +164,18 @@ if($p==='leaves'){
 <?php $cm=function($l){return '<td>'.e($l['name']).'<br><span class="mut" style="font-size:12px">'.e(ROLE_LABELS[$l['urole']]??$l['urole']).'</span></td><td>'.e($l['type']).'</td><td class="nw">'.$l['from_date'].'</td><td class="nw">'.$l['to_date'].'</td><td>'.(!empty($l['half'])?'Half day<br><span class="mut" style="font-size:12px">'.($l['half']==='AM'?'Morning off':'Afternoon off').'</span>':($l['days']+0).' day'.(($l['days']+0)==1?'':'s')).'</td><td>'.(trim((string)$l['reason'])!==''?e($l['reason']):'-').'</td><td>'.(!empty($l['doc_name'])?doc_link($l):'-').'</td><td class="nw">'.pill($l['status']).'</td>';};
 $PD=array_reverse(array_values(array_filter($R,fn($l)=>$l['status']==='Pending')));   // waiting for a decision, oldest first
 $HI=array_values(array_filter($R,fn($l)=>$l['status']!=='Pending'));                  // approved, rejected or cancelled, newest first?>
+<?php $v=in_array($_GET['v']??'',['history','types'],true)?$_GET['v']:'requests';
+subtabs('admin.php?p=leaves&v=',['requests'=>'Requests','history'=>'History','types'=>'Leave Types'],$v);
+if($v==='requests'){?>
 <div class="card"><h2>Leave Requests</h2><div class="wrap"><table class="lrq"><tr><th>Staff</th><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Reason</th><th>Document</th><th>Status</th><th></th></tr>
 <?php foreach($PD as $l){echo '<tr>'.$cm($l).'<td><form class="i act" method="post">'.csrf().'<input type="hidden" name="a" value="decide"><input type="hidden" name="id" value="'.$l['id'].'"><input name="remark" maxlength="200" placeholder="Remark (optional)" aria-label="Remark"><div><button class="btn s" name="s" value="Approved">Approve</button><button class="btn s x" name="s" value="Rejected">Reject</button></div></form></td></tr>';}
 if(!$PD)echo '<tr><td colspan="9" class="mut">No pending leave requests.</td></tr>';?></table></div></div>
+<?php } if($v==='history'){?>
 <div class="card"><h2>Leave History</h2><div class="wrap"><table class="lrq lh"><tr><th>Staff</th><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Reason</th><th>Document</th><th>Status</th><th>Remark</th></tr>
 <?php foreach($HI as $l)echo '<tr>'.$cm($l).'<td>'.(e($l['admin_remark']??'')?:'-').'</td></tr>';
 if(!$HI)echo '<tr><td colspan="9" class="mut">No approved or rejected leave yet.</td></tr>';?></table></div></div>
-<?php $LT=rows(q('SELECT * FROM leave_types ORDER BY sort,code'));?>
+<?php } if($v==='types'){
+$LT=rows(q('SELECT * FROM leave_types ORDER BY sort,code'));?>
 <style>.ltt th:last-child,.ltt td:last-child{text-align:center}.ltt .btn.s{margin:0 6px}</style>
 <div class="card"><h2>Leave Types</h2>
 <div class="wrap"><table class="ltt"><tr><th>Code</th><th>Name</th><th>Status</th><th></th></tr>
@@ -181,6 +186,7 @@ if(!$HI)echo '<tr><td colspan="9" class="mut">No approved or rejected leave yet.
 <div><label for="ln">Name</label><input id="ln" name="lname" required></div></div>
 <button class="btn">Add Leave Type</button></form></div>
 <?php }
+}
 
 if($p==='staff'){
   $U=rows(q('SELECT id,username,name,role,card_id FROM users ORDER BY role,name'));?>

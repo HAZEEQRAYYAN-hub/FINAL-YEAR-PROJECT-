@@ -259,6 +259,11 @@ document.addEventListener('DOMContentLoaded',function(){
 </script>
 JS;
 }
+function subtabs($base,$tabs,$cur){   // tab buttons at the top of a page
+  echo '<div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">';
+  foreach($tabs as $k=>$l)echo '<a class="btn" style="margin:0;text-decoration:none'.($k===$cur?'':';background:var(--soft);color:var(--tx)').'" href="'.$base.$k.'">'.e($l).'</a>';
+  echo '</div>';
+}
 function foot(){
   if(in_array($_SESSION['u']['role']??'',ADMIN_ROLES,true)&&basename($_SERVER['SCRIPT_NAME'])!=='staff.php')echo '<script src="notify.js"></script>';   // live notifications for management
   echo '</main></body></html>';}
